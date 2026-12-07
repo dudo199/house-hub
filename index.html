@@ -465,6 +465,8 @@ details.bgrp>summary i{font-style:normal;font-weight:500;font-size:12px}
 .pill.ordered{background:color-mix(in srgb,var(--warn) 18%,transparent);color:var(--warn)}
 .pill.paid,.pill.delivered{background:color-mix(in srgb,var(--good) 18%,transparent);color:var(--good)}
 .quotes{display:flex;flex-direction:column;gap:8px}
+.qlink{display:flex;gap:6px;margin-bottom:6px}.qlink .inp{flex:1;min-width:0}
+.qopen{font-weight:600}
 .quote{border:1px solid var(--line);border-radius:8px;padding:8px;display:grid;grid-template-columns:auto 1fr 110px auto;gap:6px 8px;align-items:center}
 .quote.chosen{border-color:var(--good);background:color-mix(in srgb,var(--good) 7%,var(--panel))}
 .quote .wide{grid-column:2 / span 3;display:grid;grid-template-columns:1fr 1fr;gap:6px}
@@ -621,7 +623,7 @@ document.addEventListener('wheel',e=>{ if(e.ctrlKey&&!e.target.closest(ZOOM_OK))
 document.addEventListener('keydown',e=>{ if((e.ctrlKey||e.metaKey)&&['+','=','-','0'].includes(e.key)) e.preventDefault(); });
 document.addEventListener('touchmove',e=>{ if(e.touches&&e.touches.length>1&&!e.target.closest(ZOOM_OK)) e.preventDefault(); },{passive:false});
 /* ---------- Constants ---------- */
-const APP_VERSION='2026-12-07.10';
+const APP_VERSION='2026-12-07.11';
 const SECTORS=[
   {key:'walls',label:'Plastering & wall works',color:'#a47a45'},
   {key:'electrical',label:'Electrical',color:'#d29500'},
@@ -1728,15 +1730,44 @@ function renderBudget(){
    ${list.length?body:`<div class="empty bempty">${all.length?'No items match these filters.':'Nothing here yet. Add the things you want to buy, such as the kitchen, appliances, light fittings or plaster, then log each quote you get and where it is from.'}</div>`}
   </div>`;
 }
+/* ---------- Quote from a link ---------- */
+const SHOP_HOSTS=[[/maltashopper\./,'Malta Shopper (IKEA)'],[/skroutz\./,'skroutz.mt'],[/zarahome\./,'Zara Home'],[/ikea\./,'IKEA'],[/amazon\./,'Amazon'],[/bigmat/,'BigMat'],[/homemate/,'Homemate'],[/fino/,'Fino Ferramenta'],[/scanmalta|scan\.com\.mt/,'Scan'],[/euronics/,'Euronics'],[/maltasale/,'Maltasale'],[/temu\./,'Temu'],[/aliexpress\./,'AliExpress'],[/ebay\./,'eBay'],[/hm\.com/,'H&M Home'],[/jysk\./,'JYSK']];
+const titleCase=s=>s.replace(/\b\w/g,c=>c.toUpperCase());
+function parseLink(raw){ let u; try{ u=new URL(raw.trim()); }catch(_){ return null; } if(!/^https?:$/.test(u.protocol)) return null;
+  const host=u.hostname.replace(/^www\./,''); let supplier='';
+  if(/wolt\.com/.test(host)){ const m=u.pathname.match(/\/venue\/([^/]+)/); supplier=m?titleCase(m[1].replace(/-/g,' '))+' (Wolt)':'Wolt'; }
+  else { for(const [re,n] of SHOP_HOSTS) if(re.test(host)){ supplier=n; break; } if(!supplier) supplier=titleCase(host.split('.').slice(0,-1).join(' ').replace(/-/g,' ')||host); }
+  const segs=u.pathname.split('/').filter(Boolean).map(decodeURIComponent).filter(s=>/[a-z]/i.test(s)&&!/^(p|products?|items?|product|en|mt|mlt|malta|venue|s|dp|shop|catalog|c|category|html?)$/i.test(s));
+  let slug=(segs.pop()||'').replace(/\.(html?|php|aspx)$/i,'').replace(/[-_]+[a-z]?\d{5,}[a-z]?$/i,'').replace(/[-_+]+/g,' ').replace(/\s\d+$/,'').trim();
+  if(/^\d+$/.test(slug)) slug='';
+  return {url:u.href,supplier,name:slug?titleCase(slug).replace(/\b(Cm|Mm|Kg|Ml|X)\b/g,m=>m.toLowerCase()):''}; }
+async function priceFromLink(url){
+  const grab=html=>{ const meta=(p)=>{ const m=html.match(new RegExp(`<meta[^>]+(?:property|name|itemprop)=["']${p}["'][^>]*content=["']([^"']+)`,'i'))||html.match(new RegExp(`<meta[^>]+content=["']([^"']+)["'][^>]*(?:property|name|itemprop)=["']${p}["']`,'i')); return m?m[1]:''; };
+    let price=meta('product:price:amount')||meta('og:price:amount')||meta('price'); if(!price){ const m=html.match(/"price"\s*:\s*"?([\d.,]+)/); if(m) price=m[1]; }
+    const title=meta('og:title')||(html.match(/<title>([^<]+)/i)||[])[1]||''; return {price:price?+String(price).replace(',','.'):null,title:title.trim()}; };
+  const u=new URL(url);
+  if(/\/products\//.test(u.pathname)){ try{ const r=await fetch(u.origin+u.pathname.replace(/\/$/,'')+'.js'); if(r.ok){ const j=await r.json(); return {price:j.price!=null?j.price/100:null,title:j.title||''}; } }catch(_){} }
+  try{ const r=await fetch(url,{mode:'cors'}); if(r.ok) return grab(await r.text()); }catch(_){}
+  return null; }
+async function fillFromLink(it,i,draw,ov,status){
+  const q=it.quotes[i]; const p=parseLink(q.url||''); if(!p) return;
+  if(!q.supplier) q.supplier=p.supplier; if(!it.name&&p.name) it.name=p.name;
+  if(!q.note&&p.name&&it.name!==p.name) q.note=p.name;
+  if(status) status('Reading the page for a price…'); draw();
+  const got=await priceFromLink(p.url).catch(()=>null);
+  const cur=it.quotes.find(x=>x.id===q.id); if(!cur||!ov.isConnected) return;
+  if(got&&got.price&&!cur.price){ cur.price=String(got.price); if(got.title&&!it.name) it.name=got.title; draw(); if(status) status(`Found ${p.supplier} and the price, €${got.price}. Check it matches.`); }
+  else { draw(); if(status) status(`Filled in ${p.supplier}${p.name?' and "'+p.name+'"':''}. Couldn't read the price from that page (most shops block it), so type it in.`); const pr=ov.querySelectorAll('[data-qf="price"]')[i]; pr?.focus(); }
+}
 function openItem(id){
   const base=id?clone(S.items[id]):{name:'',category:'other',roomId:UI.view==='house'&&UI.room?UI.room:'',qty:1,status:'idea',estimate:'',notes:'',quotes:[],chosen:'',created:Date.now()};
-  const it=base; const ov=document.createElement('div'); ov.className='overlay';
+  const it=base; const ov=document.createElement('div'); ov.className='overlay'; UI._lmsg='';
   const qRow=(q,i,best)=>`<div class="quote${it.chosen===q.id?' chosen':''}"><input type="radio" name="chosen" value="${q.id}" ${it.chosen===q.id?'checked':''} aria-label="Choose this quote" title="Choose this quote">
     <input class="inp" data-q="${i}" data-qf="supplier" value="${esc(q.supplier)}" placeholder="Supplier / shop" aria-label="Supplier">
     <input class="inp" data-q="${i}" data-qf="price" type="number" step="0.01" min="0" value="${esc(q.price)}" placeholder="€ per unit" aria-label="Price per unit">
     <button class="btn ghost small" type="button" data-qdel="${i}" aria-label="Remove quote">✕</button>
-    <div class="wide"><input class="inp" data-q="${i}" data-qf="url" value="${esc(q.url||'')}" placeholder="Link or phone" aria-label="Link"><input class="inp" data-q="${i}" data-qf="note" value="${esc(q.note||'')}" placeholder="Note (delivery, VAT, lead time)" aria-label="Note">
-    <span style="grid-column:span 2;display:flex;gap:8px;align-items:center;font-size:12px">${q.file?`<a href="${esc(q.file.url||'/_blob/'+q.file.id)}" target="_blank" rel="noopener">${esc(q.file.name||'Quote file')}</a>`:''}${CAP.assets?`<label class="btn small ghost" for="qfile${i}">${q.file?'Replace file':'Attach quote PDF / photo'}</label><input id="qfile${i}" data-qfile="${i}" type="file" accept="image/*,application/pdf" hidden>`:''}${best?'<span class="best">Cheapest</span>':''}${q.url&&/^https?:\/\//.test(q.url)?`<a href="${esc(q.url)}" target="_blank" rel="noopener">Open link</a>`:''}</span></div></div>`;
+    <div class="wide"><input class="inp" data-q="${i}" data-qf="url" value="${esc(q.url||'')}" placeholder="Link or phone" aria-label="Link" inputmode="url"><input class="inp" data-q="${i}" data-qf="note" value="${esc(q.note||'')}" placeholder="Note (delivery, VAT, lead time)" aria-label="Note">
+    <span style="grid-column:span 2;display:flex;gap:8px;align-items:center;font-size:12px">${q.file?`<a href="${esc(q.file.url||'/_blob/'+q.file.id)}" target="_blank" rel="noopener">${esc(q.file.name||'Quote file')}</a>`:''}${CAP.assets?`<label class="btn small ghost" for="qfile${i}">${q.file?'Replace file':'Attach quote PDF / photo'}</label><input id="qfile${i}" data-qfile="${i}" type="file" accept="image/*,application/pdf" hidden>`:''}${best?'<span class="best">Cheapest</span>':''}${q.url&&/^https?:\/\//.test(q.url)?`<a class="qopen" href="${esc(q.url)}" target="_blank" rel="noopener">Open ${esc(parseLink(q.url)?.supplier||'link')} ↗</a>`:''}</span></div></div>`;
   const draw=()=>{ const prices=it.quotes.filter(q=>q.price!==''&&!isNaN(+q.price)).map(q=>+q.price); const min=prices.length?Math.min(...prices):null;
     ov.innerHTML=`<form class="modal" style="width:min(680px,100%)" id="itemForm"><h2>${id?'Edit item':'New item to buy'}</h2>
     <label class="f" for="ifName">Item<input id="ifName" value="${esc(it.name)}" placeholder="e.g. Kitchen units and worktop, LED downlights ×12, Gypsum plaster 25 kg" required></label>
@@ -1746,6 +1777,8 @@ function openItem(id){
     <label class="f" for="ifStatus">Status<select id="ifStatus">${ISTAT.map(s=>`<option value="${s.key}" ${it.status===s.key?'selected':''}>${s.label}</option>`).join('')}</select></label>
     <label class="f" for="ifEst">Rough estimate € / unit<input id="ifEst" type="number" min="0" step="0.01" value="${esc(it.estimate)}" placeholder="before quotes"></label></div>
     <div><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><h3 style="font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)">Quotes</h3><button class="btn small" type="button" id="qAdd">+ Add quote</button></div>
+      <div class="qlink"><input class="inp" id="qLinkIn" type="url" inputmode="url" placeholder="Paste a product link to add a quote" aria-label="Product link"><button class="btn small primary" type="button" id="qLinkGo">Add from link</button></div>
+      <div class="muted" id="qLinkMsg" style="font-size:12px;min-height:0">${esc(UI._lmsg||'')}</div>
     <div class="quotes">${it.quotes.map((q,i)=>qRow(q,i,min!=null&&+q.price===min&&prices.length>1)).join('')||'<div class="empty">No quotes yet. Add one for each shop or supplier you ask.</div>'}</div>
     ${it.quotes.length?'<p class="muted" style="font-size:12px;margin:6px 0 0">Tick the round button on the quote you go with. Until you do, the cheapest one counts towards your budget.</p>':''}</div>
     ${whereToBuyHTML(it)}
@@ -1756,10 +1789,15 @@ function openItem(id){
   draw(); document.body.appendChild(ov); ov.querySelector('#ifName').focus();
   const close=()=>{ov.remove(); render();};
   ov.addEventListener('input',()=>{ pull(); const t=ov.querySelector('#ifTotal'); if(t) t.textContent=eur(lineTotal(it)); });
-  ov.addEventListener('change',async e=>{ const t=e.target; if(t.name==='chosen'){ pull(); if(it.status==='idea') it.status='quoted'; draw(); }
+  const lmsg=m=>{ const el=ov.querySelector('#qLinkMsg'); if(el) el.textContent=m; UI._lmsg=m; };
+  ov.addEventListener('paste',e=>{ if(e.target.id==='qLinkIn') setTimeout(()=>ov.querySelector('#qLinkGo')?.click(),30); });
+  ov.addEventListener('keydown',e=>{ if(e.target.id==='qLinkIn'&&e.key==='Enter'){ e.preventDefault(); ov.querySelector('#qLinkGo')?.click(); } });
+  ov.addEventListener('change',async e=>{ const t=e.target; if(t.dataset.qf==='url'&&parseLink(t.value)){ pull(); fillFromLink(it,+t.dataset.q,draw,ov,lmsg); return; } if(t.name==='chosen'){ pull(); if(it.status==='idea') it.status='quoted'; draw(); }
     if(t.dataset.qfile!=null){ const f=t.files[0]; if(!f||!CAP.assets) return; pull(); toast('Uploading '+f.name+'…'); try{ const a=await CAP.assets.upload(f); it.quotes[+t.dataset.qfile].file={id:a.id,url:a.url,name:f.name}; draw(); toast('Quote file attached.'); }catch(err){ toast('Could not upload that file. It must be under 20 MB.'); } } });
   ov.addEventListener('click',e=>{ const t=e.target; if(t===ov||t.id==='ifCancel'){ close(); return; }
     if(t.id==='wtbAI'){ pull(); wtbAsk(it,ov.querySelector('#wtbOut')); return; }
+    if(t.id==='qLinkGo'){ pull(); const v=ov.querySelector('#qLinkIn').value; if(!parseLink(v)){ lmsg('That does not look like a web link. It should start with https://'); return; }
+      it.quotes.push({id:uid('q'),supplier:'',price:'',url:parseLink(v).url,note:'',date:todayISO()}); if(it.status==='idea') it.status='quoted'; fillFromLink(it,it.quotes.length-1,draw,ov,lmsg); return; }
     if(t.id==='qAdd'){ pull(); it.quotes.push({id:uid('q'),supplier:'',price:'',url:'',note:'',date:todayISO()}); if(it.status==='idea') it.status='quoted'; draw(); const ins=ov.querySelectorAll('[data-qf="supplier"]'); ins[ins.length-1]?.focus(); return; }
     if(t.dataset.qdel!=null){ pull(); const [q]=it.quotes.splice(+t.dataset.qdel,1); if(q&&q.id===it.chosen) it.chosen=''; draw(); return; }
     if(t.id==='ifDel'){ if(t.dataset.sure){ store.del('items',id); close(); } else { t.dataset.sure='1'; t.textContent='Click again to delete'; } } });
