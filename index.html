@@ -131,6 +131,7 @@ textarea{resize:vertical}
 .fl.sel{outline:3px solid var(--accent);outline-offset:-3px}
 .fl .p{font:500 10.5px var(--mono);color:var(--muted)}
 .wl{position:absolute;transform-origin:0 100%;pointer-events:none;border-top:2px solid var(--wall-top)}
+.wl.rail3{background:repeating-linear-gradient(90deg,rgba(25,25,25,.85) 0 2px,transparent 2px 9px);border-top:3px solid #1c1c1c}
 .wl.wo{background:var(--wall);filter:brightness(.93);border-top:0}
 .st3{position:absolute;background:#e8dfcb;border:1px solid rgba(80,60,30,.45);box-shadow:0 2px 0 rgba(60,45,20,.35);pointer-events:none;transform-origin:50% 50%}
 .wcap{position:absolute;transform-origin:0 0;background:var(--wall-top);pointer-events:none}
@@ -689,7 +690,7 @@ document.addEventListener('wheel',e=>{ if(e.ctrlKey&&!e.target.closest(ZOOM_OK))
 document.addEventListener('keydown',e=>{ if((e.ctrlKey||e.metaKey)&&['+','=','-','0'].includes(e.key)) e.preventDefault(); });
 document.addEventListener('touchmove',e=>{ if(e.touches&&e.touches.length>1&&!e.target.closest(ZOOM_OK)) e.preventDefault(); },{passive:false});
 /* ---------- Constants ---------- */
-const APP_VERSION='2026-12-07.28';
+const APP_VERSION='2026-12-07.32';
 const SECTORS=[
   {key:'walls',label:'Plastering & wall works',color:'#a47a45'},
   {key:'electrical',label:'Electrical',color:'#d29500'},
@@ -964,6 +965,10 @@ const RFURN={kitchen:'#ece6dc',appl:'#d5dadd',bath:'#f6f6f3',bed:'#e4dccf',livin
 const FLOORS={auto:'Automatic',wood:'Wood',checker:'Checkerboard tiles',maltese:'Patterned Maltese tiles',tileL:'Light tiles',tileW:'Warm tiles',stone:'Limestone paving',screed:'Bare screed'};
 const WALLFIN={auto:'Theme colour',plaster:'Plaster',limestone:'Exposed limestone'};
 const isStairRoom=r=>/(^|[^a-z])stair/i.test(r.name||'');
+const isWell=r=>!!(r&&r.stairs&&r.stairs.type==='well');
+const boxOverlap=(a,b)=>Math.min(a.x+a.w,b.x+b.w)-Math.max(a.x,b.x)>.3&&Math.min(a.y+a.d,b.y+b.d)-Math.max(a.y,b.y)>.3;
+function stairsBelow(r){ if(!isWell(r)||r.level<1) return []; const Hb=+(S.meta.heights||[])[r.level-1]||2.7; return roomList().filter(o=>o.level===r.level-1&&boxOverlap(o,r)).flatMap(o=>stairSteps(o,Hb).map(p=>({...p,below:Hb}))); }
+const wellAbove=r=>roomList().some(o=>o.level===r.level+1&&isWell(o)&&boxOverlap(o,r));
 function stairCfg(r){ const s=r.stairs||{}; const type=s.type||(isStairRoom(r)?'curved':'none'); if(type==='none') return null; const es=roomEdges(r);
   let e=es.find(x=>x.k===s.wall); if(!e){ let outer=new Set(); try{ outer=new Set(wallBands(r.level).filter(x=>x.room.id===r.id&&!x.e.inner).map(x=>x.e.k)); }catch(_){} e=es.reduce((a,b)=>{ const sa=a.L+(outer.has(a.k)?100:0), sb=b.L+(outer.has(b.k)?100:0); return sb>sa?b:a; },es[0]); } return {type,e,rev:!!s.rev,width:+s.width||Math.min(1.0,Math.max(.7,Math.min(r.w,r.d)*.8))}; }
 // steps along the wall, from the start of the wall (or the end if reversed); curved = last part turns 90° into the room
@@ -979,7 +984,12 @@ function uStairSteps(r,H){ const sc=r.stairs||{}; const W=+sc.width||Math.min(1.
   for(let i=0;i<n;i++){ const sAt=(i+.5)*t; let j=1; while(j<cum.length-1&&cum[j]<sAt) j++; const f=(sAt-cum[j-1])/((cum[j]-cum[j-1])||1); const a=pts[j-1], b=pts[j]; const x=a[0]+(b[0]-a[0])*f, y=a[1]+(b[1]-a[1])*f; const d=unit(a,b);
     let px=-d[1], py=d[0]; if((mx-x)*px+(my-y)*py<0){ px=-px; py=-py; } out.push({x,y,w:W,t:t+.01,ang:Math.atan2(d[1],d[0]),z1:rise*(i+1),px,py}); }
   return out; }
-function stairSteps(r,H){ if(r.stairs&&(r.stairs.type==='u'||r.stairs.type==='l')) return uStairSteps(r,H); const c=stairCfg(r); if(!c) return []; const {e,type,width:W}=c; const n=Math.max(8,Math.round(H/.185)); const rise=H/n;
+function spiralSteps(r,H){ const sc=r.stairs||{}; const [cx,cy]=polyCentroid(roomPoly(r)); const R0=Math.max(.45,(+sc.width||Math.min(r.w,r.d))/2-.03); const n=Math.max(10,Math.round(H/.2)); const rise=H/n;
+  const per=Math.max(12,Math.round(sc.per||14)); const D=Math.PI*2/per*(sc.dir===1?1:-1); const a0={FR:-Math.PI/4,FL:-3*Math.PI/4,BL:3*Math.PI/4,BR:Math.PI/4}[sc.start||'FR']; const out=[];
+  for(let i=0;i<n;i++){ const a=a0+D*(i+.5); const rm=R0*.55; const x=cx+Math.cos(a)*rm, y=cy+Math.sin(a)*rm; const tx=-Math.sin(a)*Math.sign(D), ty=Math.cos(a)*Math.sign(D);
+    out.push({x,y,w:R0*.95,t:Math.abs(D)*R0*.8,ang:Math.atan2(ty,tx),z1:rise*(i+1),px:Math.cos(a),py:Math.sin(a),spiral:{cx,cy,R:R0}}); }
+  return out; }
+function stairSteps(r,H){ if(isWell(r)) return []; if(r.stairs&&r.stairs.type==='spiral') return spiralSteps(r,H); if(r.stairs&&(r.stairs.type==='u'||r.stairs.type==='l')) return uStairSteps(r,H); const c=stairCfg(r); if(!c) return []; const {e,type,width:W}=c; const n=Math.max(8,Math.round(H/.185)); const rise=H/n;
   const a=c.rev?e.b:e.a, d=c.rev?[-e.d[0],-e.d[1]]:e.d, nn=e.n; const steps=[];
   if(type==='straight'){ const tread=Math.min(.28,(e.L-.15)/n); for(let i=0;i<n;i++){ const s=.05+tread*(i+.5); steps.push({x:a[0]+d[0]*s+nn[0]*(W/2+.02),y:a[1]+d[1]*s+nn[1]*(W/2+.02),w:W,t:tread,ang:Math.atan2(d[1],d[0]),z1:rise*(i+1),px:nn[0],py:nn[1]}); } }
   else { const turn=Math.max(3,Math.round(n*.28)), str=n-turn; const R=W*.55; const tread=Math.min(.28,Math.max(.18,(e.L-.1-R-W/2)/Math.max(1,str)));
@@ -1203,8 +1213,8 @@ function buildWalk(){
   for(const r of rs){ const P=roomPoly(r); const sh=new THREE.Shape(P.map(p=>new THREE.Vector2(p[0],p[1]))); const k=floorKind(r); const tex=k==='wood'?wood:floorTex(k);
     const geo=new THREE.ExtrudeGeometry(sh,{depth:.06,bevelEnabled:false}); geo.rotateX(Math.PI/2);
     const uv=geo.attributes.uv, pos=geo.attributes.position; for(let i=0;i<uv.count;i++) uv.setXY(i,pos.getX(i)/TEXM[k],pos.getZ(i)/TEXM[k]);
-    const m=new THREE.Mesh(geo,mat({map:tex,roughness:k==='wood'?.55:.35})); m.receiveShadow=true; m.userData.room=r.id; scene.add(m); floors.push(m);
-    if(walk&&!r.outdoor){ const cg=new THREE.ShapeGeometry(sh); cg.rotateX(Math.PI/2); cg.translate(0,H,0); const cm=new THREE.Mesh(cg,ceil); scene.add(cm); } }
+    if(!isWell(r)){ const m=new THREE.Mesh(geo,mat({map:tex,roughness:k==='wood'?.55:.35})); m.receiveShadow=true; m.userData.room=r.id; scene.add(m); floors.push(m); }
+    if(walk&&!r.outdoor&&!wellAbove(r)){ const cg=new THREE.ShapeGeometry(sh); cg.rotateX(Math.PI/2); cg.translate(0,H,0); const cm=new THREE.Mesh(cg,ceil); scene.add(cm); } }
   // openings
   const ops=[]; for(const r of rs) for(const op of (r.openings||[])){ const q=openingGeom(r,op); if(q) ops.push({...q,type:op.type,room:r.id}); }
   // feature wall: per living/bedroom, the longest wall without openings (or the one behind a TV)
@@ -1213,7 +1223,12 @@ function buildWalk(){
     let best=null; for(const e of es){ const busy=ops.some(o=>{ const s=p=>Math.abs((p[0]-e.a[0])*e.n[0]+(p[1]-e.a[1])*e.n[1]); return s(o.p0)<.4&&s(o.p1)<.4; }); const near=tv?Math.abs((tv.x-e.a[0])*e.n[0]+(tv.y-e.a[1])*e.n[1]):9; const score=(tv?-near*10:0)+e.L-(busy?5:0); if(!best||score>best.s) best={k:e.k,s:score}; }
     if(best) featureKey[r.id]=best.k; }
   const winList=[];
-  for(const {room:r,e,band} of wallBands(lv)){ if(e.w<=.005) continue; const wf=(r.finish&&r.finish.wall)||'auto'; const base=wf==='limestone'?limestone:plaster; const inner=wf==='auto'&&featureKey[r.id]===e.k?feature:base; const mats=[inner,e.inner?base:stone,e.inner?base:stone];
+  const railMat=mat({color:'#1c1c1c',roughness:.4,metalness:.5});
+  for(const {room:r,e,band} of wallBands(lv)){ if(e.kind!=='wall'){ if(e.kind==='railing'&&(!e.nb||r.id<e.nb)){ const off=e.centered?0:e.w; const A=[e.a[0]-e.n[0]*off,e.a[1]-e.n[1]*off], ang=-Math.atan2(e.d[1],e.d[0]);
+        const top=new THREE.Mesh(new THREE.BoxGeometry(e.L,.05,.06),railMat); top.position.set(A[0]+e.d[0]*e.L/2,.06+.95,A[1]+e.d[1]*e.L/2); top.rotation.y=ang; scene.add(top);
+        const n=Math.max(2,Math.round(e.L/.12)); for(let i=0;i<=n;i++){ const s0=.03+(e.L-.06)*i/n; const post=new THREE.Mesh(new THREE.CylinderGeometry(.01,.01,.92,6),railMat); post.position.set(A[0]+e.d[0]*s0,.06+.47,A[1]+e.d[1]*s0); scene.add(post); }
+        const base=new THREE.Mesh(new THREE.BoxGeometry(e.L,.06,Math.max(.06,e.t*.6)),mat({color:'#e6dcc6'})); base.position.set(A[0]+e.d[0]*e.L/2,.09,A[1]+e.d[1]*e.L/2); base.rotation.y=ang; scene.add(base); } continue; }
+    if(e.w<=.005) continue; const wf=(r.finish&&r.finish.wall)||'auto'; const base=wf==='limestone'?limestone:plaster; const inner=wf==='auto'&&featureKey[r.id]===e.k?feature:base; const mats=[inner,e.inner?base:stone,e.inner?base:stone];
     const cuts=[]; for(const o of ops){ const dist=p=>Math.abs((p[0]-e.a[0])*e.n[0]+(p[1]-e.a[1])*e.n[1]); if(dist(o.p0)>e.t+.06||dist(o.p1)>e.t+.06) continue;
       const s=p=>(p[0]-e.a[0])*e.d[0]+(p[1]-e.a[1])*e.d[1]; let s0=Math.min(s(o.p0),s(o.p1)), s1=Math.max(s(o.p0),s(o.p1)); if(s1<0||s0>e.L) continue; cuts.push({s0:Math.max(0,s0),s1:Math.min(e.L,s1),type:o.type}); }
     cuts.sort((x,y)=>x.s0-y.s0);
@@ -1235,11 +1250,22 @@ function buildWalk(){
   // doors: leaves
   for(const o of ops.filter(o=>o.type==='door')){ const leaf=new THREE.Mesh(new THREE.BoxGeometry(o.w-.02,Math.min(2.05,H-.2),.04),mat({color:'#f0ece4',roughness:.5})); const hx=o.hinge, ang=Math.atan2(o.leaf[1]-o.hinge[1],o.leaf[0]-o.hinge[0]);
     const mx=(o.hinge[0]+o.leaf[0])/2, mz=(o.hinge[1]+o.leaf[1])/2; leaf.position.set(mx,Math.min(2.05,H-.2)/2,mz); leaf.rotation.y=-ang; leaf.castShadow=true; scene.add(leaf); }
+  // stairwells: show the stairs coming up from the floor below, with the walls of the well
+  const wellMat=mat({color:'#e6dcc6',roughness:.7});
+  for(const r of rs.filter(isWell)){ const st=stairsBelow(r); if(!st.length) continue; const Hb=st[0].below+SLAB; const r0=st[0].z1;
+    st.forEach(p=>{ const hh=Math.min(p.z1,r0+.2); const m=new THREE.Mesh(new THREE.BoxGeometry(p.t,hh,p.w),wellMat); m.position.set(p.x,p.z1-hh/2+.06-Hb,p.y); m.rotation.y=-p.ang; m.receiveShadow=true; scene.add(m); });
+    for(const {room:o,e,band} of wallBands(lv-1).filter(x=>boxOverlap(x.room,r)&&x.e.kind==='wall')){ const m=new THREE.Mesh(prismGeo([e.a,e.b,band[2],band[3]],-Hb,0),[plaster,plaster,plaster]); scene.add(m); }
+    const rim=new THREE.Mesh(new THREE.BoxGeometry(r.w,.04,r.d),mat({color:'#3a3530'})); rim.position.set(r.x+r.w/2,-Hb,r.y+r.d/2); scene.add(rim); }
+  // looking up a stairwell from below: continue the walls up to the next ceiling
+  if(walk&&lv<2) for(const r of rs.filter(r=>wellAbove(r))){ const up=roomList().find(o=>o.level===lv+1&&isWell(o)&&boxOverlap(o,r)); const H2=(+(S.meta.heights||[])[lv+1]||2.7); const top=H+SLAB+H2;
+    for(const {room:o,e,band} of wallBands(lv+1).filter(x=>x.room.id===up.id)){ if(e.kind==='railing'||e.kind==='open'){ const m=new THREE.Mesh(prismGeo([e.a,e.b,band[2],band[3]],H,H+SLAB),[plaster,plaster,plaster]); scene.add(m); continue; } const m=new THREE.Mesh(prismGeo([e.a,e.b,band[2],band[3]],H,top),[plaster,plaster,plaster]); scene.add(m); }
+    const cg=new THREE.ShapeGeometry(new THREE.Shape(roomPoly(up).map(p=>new THREE.Vector2(p[0],p[1])))); cg.rotateX(Math.PI/2); cg.translate(0,top,0); scene.add(new THREE.Mesh(cg,ceil)); }
   // stairs
   const stairMat=mat({color:'#e6dcc6',roughness:.7}), rail=mat({color:'#1c1c1c',roughness:.4,metalness:.5}); const allSteps=[];
-  for(const r of rs){ const st=stairSteps(r,H); allSteps.push(...st); st.forEach((p,i)=>{ const m=new THREE.Mesh(new THREE.BoxGeometry(p.t,p.z1,p.w),stairMat); m.position.set(p.x,p.z1/2+.06,p.y); m.rotation.y=-p.ang; m.castShadow=true; m.receiveShadow=true; scene.add(m);
+  for(const r of rs){ const st=stairSteps(r,H); allSteps.push(...st); const rise0=st.length?st[0].z1:.18; st.forEach((p,i)=>{ const hh=Math.min(p.z1,rise0+.2); const m=new THREE.Mesh(new THREE.BoxGeometry(p.t,hh,p.w),stairMat); m.position.set(p.x,p.z1-hh/2+.06,p.y); m.rotation.y=-p.ang; m.castShadow=true; m.receiveShadow=true; scene.add(m);
       const nose=new THREE.Mesh(new THREE.BoxGeometry(p.t+.01,.03,p.w+.01),mat({color:'#d8ccb3',roughness:.6})); nose.position.set(p.x,p.z1+.06-.015,p.y); nose.rotation.y=-p.ang; scene.add(nose);
       const bx=p.x+p.px*(p.w/2-.04), by=p.y+p.py*(p.w/2-.04); const post=new THREE.Mesh(new THREE.CylinderGeometry(.012,.012,.9,6),rail); post.position.set(bx,p.z1+.06+.45,by); scene.add(post); });
+    if(st[0]&&st[0].spiral){ const sp=st[0].spiral; const pole=new THREE.Mesh(new THREE.CylinderGeometry(.05,.05,H,12),rail); pole.position.set(sp.cx,H/2+.06,sp.cy); pole.castShadow=true; scene.add(pole); }
     for(let i=0;i+1<st.length;i++){ const p=st[i], q=st[i+1]; const A=new THREE.Vector3(p.x+p.px*(p.w/2-.04),p.z1+.96,p.y+p.py*(p.w/2-.04)), B=new THREE.Vector3(q.x+q.px*(q.w/2-.04),q.z1+.96,q.y+q.py*(q.w/2-.04)); const L=A.distanceTo(B); const h=new THREE.Mesh(new THREE.CylinderGeometry(.022,.022,L,8),rail); h.position.copy(A).add(B).multiplyScalar(.5); h.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),B.clone().sub(A).normalize()); scene.add(h); } }
   // furniture
   for(const f of furnList().filter(f=>rs.some(r=>r.id===f.roomId))){ const g=fModel(f,T,M); g.position.set(f.x,.06+(+f.elev||0)/1000,f.y); g.rotation.y=-(+f.rot||0)*Math.PI/180; scene.add(g); }
@@ -1256,15 +1282,15 @@ function buildWalk(){
       const pl=new THREE.PointLight(lin('#ffdfb4'),.9,8,2); pl.position.set(l.x,H-.35,l.y); scene.add(pl); }); }
   // camera
   const cam=new THREE.PerspectiveCamera(walk?68:38,1,.05,400); const C=WK.cam=WK.cam||{};
-  const inside=(x,z)=>{ for(const r of rs){ const P=roomPoly(r); if(inPoly(x,z,P)){ // keep 0.2 m off walls
-        let ok=true; for(const e of roomEdges(r)){ const dd=(x-e.a[0])*e.n[0]+(z-e.a[1])*e.n[1]; const s=(x-e.a[0])*e.d[0]+(z-e.a[1])*e.d[1]; if(dd<.2&&s>-.01&&s<e.L+.01){ ok=false; break; } } if(ok) return true; } }
+  const inside=(x,z)=>{ for(const r of rs){ const P=roomPoly(r); if(isWell(r)&&inPoly(x,z,P)) return false; } for(const r of rs){ const P=roomPoly(r); if(inPoly(x,z,P)){ // keep 0.2 m off walls
+        let ok=true; for(const e of roomEdges(r)){ if(((r.wtype||{})[e.k])==='open') continue; const dd=(x-e.a[0])*e.n[0]+(z-e.a[1])*e.n[1]; const s=(x-e.a[0])*e.d[0]+(z-e.a[1])*e.d[1]; if(dd<.2&&s>-.01&&s<e.L+.01){ ok=false; break; } } if(ok) return true; } }
       for(const o of ops){ if(o.type==='window') continue; const L=Math.hypot(o.p1[0]-o.p0[0],o.p1[1]-o.p0[1]); const s=((x-o.p0[0])*(o.p1[0]-o.p0[0])+(z-o.p0[1])*(o.p1[1]-o.p0[1]))/(L*L); const dd=Math.abs((x-o.p0[0])*o.n[0]+(z-o.p0[1])*o.n[1]); if(s>.08&&s<.92&&dd<.75) return true; } return false; };
   const roomView=(id)=>{ const r=S.rooms[id]; if(!r) return; const P=roomPoly(r); const c=polyCentroid(P); let best=P[0], bd=-1; for(const v of P){ const d=Math.hypot(v[0]-c[0],v[1]-c[1]); if(d>bd){ bd=d; best=v; } }
     const st=stairSteps(r,H); const cands=[...P].sort((u,v)=>Math.hypot(v[0]-c[0],v[1]-c[1])-Math.hypot(u[0]-c[0],u[1]-c[1])); let px=c[0], pz=c[1], dx=0, dz=-1; for(const v of cands){ const ex=c[0]-v[0], ez=c[1]-v[1], L=Math.hypot(ex,ez)||1; const qx=v[0]+ex/L*.55, qz=v[1]+ez/L*.55; if(inside(qx,qz)&&!stepAt(st,qx,qz)){ px=qx; pz=qz; dx=ex; dz=ez; break; } } if(!dx&&!dz){ dx=c[0]-best[0]; dz=c[1]-best[1]; }
-    if(walk){ C.wx=px; C.wz=pz; C.yaw=Math.atan2(-(dx),-(dz)); C.pitch=-.08; } else { C.tx=c[0]; C.tz=c[1]; C.ty=.6; C.r=Math.max(4,Math.hypot(r.w,r.d)*1.6); } C.lv=lv; C.mode=WK.mode; };
+    if(walk){ C.wx=px; C.wz=pz; C.ez=0; C.yaw=Math.atan2(-(dx),-(dz)); C.pitch=-.08; } else { C.tx=c[0]; C.tz=c[1]; C.ty=.6; C.r=Math.max(4,Math.hypot(r.w,r.d)*1.6); } C.lv=lv; C.mode=WK.mode; };
   const reset=()=>{ const hr=host.getBoundingClientRect(); const asp=hr.width&&hr.height?hr.width/hr.height:1.5; if(walk){ const r=rs.find(r=>!r.outdoor)||rs[0]; if(r) roomView(r.id); else { C.wx=cx; C.wz=cz; C.yaw=0; C.pitch=0; } } else { C.th=Math.PI*.78; C.ph=Math.PI*.3; C.r=(span*1.75+H)*(asp<1.2?1.2/asp:1); C.tx=cx; C.ty=H*.3; C.tz=cz; } C.lv=lv; C.mode=WK.mode; };
   if(C.lv!==lv||C.mode!==WK.mode||(walk&&C.wx==null)||(!walk&&C.r==null)) reset();
-  const place=()=>{ if(walk){ cam.position.set(C.wx,Math.min(1.6+stepAt(allSteps,C.wx,C.wz),H-.25),C.wz); C.pitch=Math.max(-1.2,Math.min(1.2,C.pitch)); const d=new THREE.Vector3(-Math.sin(C.yaw)*Math.cos(C.pitch),Math.sin(C.pitch),-Math.cos(C.yaw)*Math.cos(C.pitch)); cam.lookAt(cam.position.clone().add(d)); }
+  const place=()=>{ if(walk){ cam.position.set(C.wx,Math.min(1.6+(C.ez||0),H-.25),C.wz); C.pitch=Math.max(-1.2,Math.min(1.2,C.pitch)); const d=new THREE.Vector3(-Math.sin(C.yaw)*Math.cos(C.pitch),Math.sin(C.pitch),-Math.cos(C.yaw)*Math.cos(C.pitch)); cam.lookAt(cam.position.clone().add(d)); }
     else { C.ph=Math.max(.08,Math.min(Math.PI/2-.04,C.ph)); C.r=Math.max(2,Math.min(span*6,C.r)); cam.position.set(C.tx+C.r*Math.sin(C.ph)*Math.sin(C.th),C.ty+C.r*Math.cos(C.ph),C.tz+C.r*Math.sin(C.ph)*Math.cos(C.th)); cam.lookAt(C.tx,C.ty,C.tz); } };
   let dirty=true; const draw=()=>{ dirty=true; };
   const size=()=>{ const r=host.getBoundingClientRect(); if(!r.width) return; renderer.setSize(r.width,r.height,false); renderer.domElement.style.width=r.width+'px'; renderer.domElement.style.height=r.height+'px'; cam.aspect=r.width/r.height; cam.updateProjectionMatrix(); draw(); };
@@ -1274,7 +1300,9 @@ function buildWalk(){
   const step=dt=>{ if(!walk) return; let fx=mv.y+((keys.KeyW||keys.ArrowUp)?1:0)-((keys.KeyS||keys.ArrowDown)?1:0), sx=mv.x+((keys.KeyD||keys.ArrowRight)?1:0)-((keys.KeyA||keys.ArrowLeft)?1:0);
     if(keys.KeyQ) { C.yaw+=dt*1.6; dirty=true; } if(keys.KeyE){ C.yaw-=dt*1.6; dirty=true; }
     if(!fx&&!sx) return; const sp=1.5*dt; const dx=(-Math.sin(C.yaw)*fx+Math.cos(C.yaw)*sx)*sp, dz=(-Math.cos(C.yaw)*fx-Math.sin(C.yaw)*sx)*sp;
-    if(inside(C.wx+dx,C.wz+dz)){ C.wx+=dx; C.wz+=dz; } else if(inside(C.wx+dx,C.wz)) C.wx+=dx; else if(inside(C.wx,C.wz+dz)) C.wz+=dz; dirty=true; };
+    const can=(x,z)=>{ if(!inside(x,z)) return false; const sz=stepAt(allSteps,x,z), ez=C.ez||0; return sz-ez<=.36||sz-ez>=1.95; };
+    const go=(x,z)=>{ const sz=stepAt(allSteps,x,z), ez=C.ez||0; C.ez=sz-ez<=.36?sz:ez; C.wx=x; C.wz=z; };
+    if(can(C.wx+dx,C.wz+dz)) go(C.wx+dx,C.wz+dz); else if(can(C.wx+dx,C.wz)) go(C.wx+dx,C.wz); else if(can(C.wx,C.wz+dz)) go(C.wx,C.wz+dz); dirty=true; };
   const loop=t=>{ const dt=Math.min(.05,(t-last)/1000); last=t; step(dt); if(dirty){ dirty=false; place(); renderer.render(scene,cam); } W3.loop=requestAnimationFrame(loop); };
   const kd=e=>{ if(/input|select|textarea/i.test(e.target.tagName)) return; keys[e.code]=true; }, ku=e=>{ keys[e.code]=false; };
   window.addEventListener('keydown',kd); window.addEventListener('keyup',ku);
@@ -1331,11 +1359,11 @@ function build3D(){
     for(const r of rs.filter(r=>r.level===lv)){
       const x=(r.x-b.x0)*SCALE, y=(r.y-b.y0)*SCALE, w=r.w*SCALE, d=r.d*SCALE;
       const pr=progress(items({room:r.id}));
-      let floor=r.outdoor?'var(--floor-out)':'var(--floor)';
+      let floor=r.outdoor?'var(--floor-out)':isWell(r)?'repeating-linear-gradient(45deg,rgba(0,0,0,.06) 0 6px,transparent 6px 12px)':'var(--floor)';
       if(UI.layer==='progress'&&pr.pct!=null) floor=pctColor(pr.pct,.8);
       const H=(r.outdoor?1.0:(UI.full?(+(S.meta.heights||[])[lv]||2.7):1.1))*SCALE;
       let wh=''; const P0=[r.x,r.y], S_=SCALE; const loc=p=>[(p[0]-P0[0])*S_,(p[1]-P0[1])*S_];
-      for(const {e,band} of bandsByLv[lv].filter(x=>x.room.id===r.id)){
+      for(const {e,band} of bandsByLv[lv].filter(x=>x.room.id===r.id)){ if(e.kind!=='wall'){ if(e.kind==='railing'&&(!e.nb||r.id<e.nb)){ const [ax0,ay0]=[(e.a[0]-r.x)*SCALE,(e.a[1]-r.y)*SCALE], RH=.95*SCALE; wh+=`<div class="wl rail3" style="left:${ax0}px;top:${ay0-RH}px;width:${e.L*SCALE}px;height:${RH}px;transform:rotateZ(${Math.atan2(e.d[1],e.d[0])*180/Math.PI}deg) rotateX(-90deg)"></div>`; } continue; }
         let bg='var(--wall)';
         if(UI.layer==='walls'){ const s=wallState((r.walls||{})[e.k]); if(s) bg=`color-mix(in srgb, ${s.color} 72%, transparent)`; }
         const [ax,ay]=loc(e.a), L=e.L*S_, ang=Math.atan2(e.d[1],e.d[0])*180/Math.PI, tw=Math.max(1,e.w*S_);
@@ -1348,8 +1376,8 @@ function build3D(){
       if(showSec.length){ for(const p of pts.filter(p=>p.roomId===r.id&&PT[p.type]&&showSec.includes(PT[p.type].sector))){ const cc=p.circuitId&&S.circuits[p.circuitId]; const c=cc?circColor(cc):SEC[PT[p.type].sector].color; ph+=`<div class="pt3" style="left:${(p.x-r.x)*SCALE}px;top:${(p.y-r.y)*SCALE}px;border-color:${c};${p.done?`background:${c}`:''}"></div>`; } }
       const label=w>44&&d>30?`<span>${esc(r.name)}</span>${pr.pct!=null&&UI.layer==='progress'?`<span class="p">${pr.pct}%</span>`:''}`:'';
       const clip=isPoly(r)?`clip-path:polygon(${roomPoly(r).map(p=>`${((p[0]-r.x)/(r.w||1)*100).toFixed(2)}% ${((p[1]-r.y)/(r.d||1)*100).toFixed(2)}%`).join(',')});`:'';
-      const stH=(+(S.meta.heights||[])[lv]||2.7); const stp=stairSteps(r,stH).map(p=>{ const w=p.t*SCALE, d=p.w*SCALE, Hs=p.z1*SCALE; const side=(x,y,L,a,sh)=>`<div class="wl" style="left:${x}px;top:${y-Hs}px;width:${L}px;height:${Hs}px;background:${sh};border-top:0;transform:rotateZ(${a}deg) rotateX(-90deg)"></div>`;
-        return `<div class="fb" style="left:${(p.x-r.x)*SCALE-w/2}px;top:${(p.y-r.y)*SCALE-d/2}px;width:${w}px;height:${d}px;transform:translateZ(1px) rotateZ(${p.ang*180/Math.PI}deg)">${side(0,0,w,0,'#cdbf9f')}${side(w,0,d,90,'#d8cbac')}${side(w,d,w,180,'#cdbf9f')}${side(0,d,d,270,'#c4b594')}<div class="fbt" style="background:#ece3cf;border:1px solid rgba(80,60,30,.35);transform:translateZ(${Hs}px)"></div></div>`; }).join('');
+      const stH=(+(S.meta.heights||[])[lv]||2.7); const _st=stairSteps(r,stH); const _r0=_st.length?_st[0].z1:.18; const stp=_st.map(p=>{ const w=p.t*SCALE, d=p.w*SCALE, Hs=Math.min(p.z1,_r0+.2)*SCALE, Zb=(p.z1*SCALE-Hs); const side=(x,y,L,a,sh)=>`<div class="wl" style="left:${x}px;top:${y-Hs}px;width:${L}px;height:${Hs}px;background:${sh};border-top:0;transform:rotateZ(${a}deg) rotateX(-90deg)"></div>`;
+        return `<div class="fb" style="left:${(p.x-r.x)*SCALE-w/2}px;top:${(p.y-r.y)*SCALE-d/2}px;width:${w}px;height:${d}px;transform:translateZ(${Zb+1}px) rotateZ(${p.ang*180/Math.PI}deg)">${side(0,0,w,0,'#cdbf9f')}${side(w,0,d,90,'#d8cbac')}${side(w,d,w,180,'#cdbf9f')}${side(0,d,d,270,'#c4b594')}<div class="fbt" style="background:#ece3cf;border:1px solid rgba(80,60,30,.35);transform:translateZ(${Hs}px)"></div></div>`; }).join('');
       html+=`<div class="rm" style="left:${x}px;top:${y}px;width:${w}px;height:${d}px">${stp}<div class="fl${UI.room===r.id?' sel':''}" data-room="${r.id}" style="background:${floor};${clip}" title="${esc(r.name)}">${label}</div>${ph}${UI.furn3d!==false?furn3D(r):''}${wh}</div>`;
     }
     html+='</div>';
@@ -1920,9 +1948,9 @@ function wallBands(lv){ const rs=roomList().filter(r=>r.level===lv); const D=wal
       for(const o of rs){ if(o.id===r.id) continue; for(const f of E.get(o.id)){ if(e.d[0]*f.d[0]+e.d[1]*f.d[1]>-.98) continue;
         const gap=(f.a[0]-e.a[0])*-e.n[0]+(f.a[1]-e.a[1])*-e.n[1]; if(gap<-.05||gap>Math.max(D.ext,.7)) continue;
         const s1=(f.a[0]-e.a[0])*e.d[0]+(f.a[1]-e.a[1])*e.d[1], s2=(f.b[0]-e.a[0])*e.d[0]+(f.b[1]-e.a[1])*e.d[1]; const ov=Math.min(Math.max(s1,s2),e.L)-Math.max(Math.min(s1,s2),0);
-        if(ov>Math.min(.3,e.L*.5)&&(!nb||ov>nb.ov)) nb={id:o.id,gap:Math.max(0,gap),ov}; } }
+        if(ov>Math.min(.3,e.L*.5)&&(!nb||ov>nb.ov)) nb={id:o.id,gap:Math.max(0,gap),ov,k:f.k}; } }
       const ovr=+((r.wt||{})[e.k]); const inner=!!nb&&!r.outdoor; const t=ovr>0?ovr:(inner?(nb.gap>.03?nb.gap:D.int):(r.outdoor?0.2:D.ext));
-      const centered=inner&&!(nb.gap>.03); const w=inner?(centered?t/2:nb.gap/2):t; return {...e,t,w,inner,centered,auto:!(ovr>0),nb:nb&&nb.id}; });
+      const centered=inner&&!(nb.gap>.03); const w=inner?(centered?t/2:nb.gap/2):t; const kind=(r.wtype||{})[e.k]||(nb&&(S.rooms[nb.id]?.wtype||{})[nb.k])||'wall'; return {...e,t,w,inner,centered,auto:!(ovr>0),nb:nb&&nb.id,nbk:nb&&nb.k,kind}; });
     // mitred outer outline
     const n=ws.length, off=ws.map(e=>[e.a[0]-e.n[0]*e.w,e.a[1]-e.n[1]*e.w]);
     const corner=i=>{ const p=ws[(i-1+n)%n], q=ws[i]; const P1=[p.a[0]-p.n[0]*p.w,p.a[1]-p.n[1]*p.w], P2=[q.a[0]-q.n[0]*q.w,q.a[1]-q.n[1]*q.w];
@@ -1942,12 +1970,13 @@ function planG(lv,o={}){
   for(const r of rs){ let fill=r.outdoor?'var(--floor-out)':'var(--floor)'; if(o.fill==='progress'){ const p=progress(items({room:r.id})).pct; if(p!=null) fill=pctColor(p,.85); }
     const click=o.click?` data-${o.click}="${r.id}"`:''; const sel=o.sel===r.id?' stroke="var(--accent)" stroke-width=".1"':' stroke="none"';
     g+=`<polygon points="${ptsAttr(roomPoly(r))}" fill="${fill}"${sel}${click}><title>${esc(r.name)}</title></polygon>`; }
+  for(const r of rs.filter(isWell)){ for(const p of stairsBelow(r)) g+=`<rect x="${-p.t/2}" y="${-p.w/2}" width="${p.t}" height="${p.w}" fill="none" stroke="var(--muted)" stroke-width=".012" stroke-dasharray=".05 .04" transform="translate(${p.x} ${p.y}) rotate(${p.ang*180/Math.PI})" pointer-events="none"/>`; const [cx,cy]=polyCentroid(roomPoly(r)); g+=`<text x="${cx}" y="${cy+.55}" font-size=".14" text-anchor="middle" fill="var(--muted)" pointer-events="none">open stairwell</text>`; }
   for(const r of rs){ const st=stairSteps(r,(+(S.meta.heights||[])[lv]||2.7)); if(!st.length) continue;
     for(const p of st) g+=`<rect x="${-p.t/2}" y="${-p.w/2}" width="${p.t}" height="${p.w}" fill="var(--panel)" fill-opacity=".55" stroke="var(--ink)" stroke-width=".012" transform="translate(${p.x} ${p.y}) rotate(${p.ang*180/Math.PI})" pointer-events="none"/>`;
     const c=st.map(p=>`${p.x.toFixed(2)},${p.y.toFixed(2)}`).join(' '); g+=`<polyline points="${c}" fill="none" stroke="var(--ink)" stroke-width=".02" pointer-events="none"/>`; const L=st[st.length-1], P2=st[st.length-2]||L;
     g+=`<text x="${st[0].x}" y="${st[0].y}" font-size=".16" font-weight="700" text-anchor="middle" dominant-baseline="middle" fill="var(--ink)" pointer-events="none">UP</text><circle cx="${L.x}" cy="${L.y}" r=".05" fill="var(--ink)" pointer-events="none"/>`; }
   const bands=wallBands(lv);
-  for(const {room:r,e,band} of bands){ const ws=o.walls?wallState((r.walls||{})[e.k]):null;
+  for(const {room:r,e,band} of bands){ if(e.kind!=='wall'){ if(e.kind==='railing'&&(!e.nb||r.id<e.nb)){ const off=e.centered?0:e.w; g+=`<line x1="${e.a[0]-e.n[0]*off}" y1="${e.a[1]-e.n[1]*off}" x2="${e.b[0]-e.n[0]*off}" y2="${e.b[1]-e.n[1]*off}" stroke="var(--ink)" stroke-width=".045" stroke-dasharray=".12 .07" pointer-events="none"/>`; } continue; } const ws=o.walls?wallState((r.walls||{})[e.k]):null;
     g+=`<polygon points="${ptsAttr(band)}" fill="${ws?ws.color:(e.inner?'var(--wall-in, var(--wall-top))':'var(--wall-top)')}" stroke="${ws?ws.color:'var(--wall-top)'}" stroke-width=".01" pointer-events="none"/>`; }
   for(const r of rs){ for(const op of (r.openings||[])){ const q=openingGeom(r,op); if(!q) continue; const bw=(bands.find(x=>x.room.id===r.id&&x.e.k===op.wall)||{e:{w:.2,t:.2,inner:false}}).e; const back=bw.centered?bw.t/2+.01:(bw.inner?bw.t:bw.w)+.01, front=bw.centered?bw.t/2+.01:.01; const nx=q.n[0]*back, ny=q.n[1]*back;
       g+=`<polygon points="${ptsAttr([[q.p0[0]+q.n[0]*front,q.p0[1]+q.n[1]*front],[q.p1[0]+q.n[0]*front,q.p1[1]+q.n[1]*front],[q.p1[0]-q.n[0]*back,q.p1[1]-q.n[1]*back],[q.p0[0]-q.n[0]*back,q.p0[1]-q.n[1]*back]])}" fill="var(--panel)" pointer-events="none"/>`;
@@ -2158,15 +2187,16 @@ function shapeEditorHTML(r){ const P=roomPoly(r); const lv=r.level; const B=wall
    </tbody></table>
    ${isPoly(r)?'<div><button class="btn small" type="button" id="mkRect">Make it a rectangle again</button></div>':''}
    <h3 class="sub3">Walls</h3><p class="muted" style="margin:0;font-size:12.5px">Leave thickness blank to use the default: outer ${D.ext} m, inner ${D.int} m (or the real gap to the next room).</p>
-   <table class="rtbl"><thead><tr><th>Wall</th><th>Length</th><th>Type</th><th>Thickness (m)</th><th></th></tr></thead><tbody>
-   ${B.map((e,i)=>`<tr><td><b>${edgeLabel(e.k)}</b> <span class="muted" style="font-size:11px">${i+1}→${(i+1)%P.length+1}</span></td><td class="mono">${e.L.toFixed(2)} m</td><td>${e.inner?'Inner, shared':'Outer'}</td><td><input class="inp" type="number" step="0.01" min="0" data-wt="${e.k}" value="${e.auto?'':e.t}" placeholder="${(+e.t).toFixed(2)} auto" aria-label="${edgeLabel(e.k)} wall thickness"></td><td><button class="btn small ghost" type="button" data-split="${i}" title="Add a corner in the middle of this wall">+ corner</button></td></tr>`).join('')}
+   <table class="rtbl"><thead><tr><th>Wall</th><th>Length</th><th>Type</th><th>Thickness (m)</th><th>Is a</th><th></th></tr></thead><tbody>
+   ${B.map((e,i)=>`<tr><td><b>${edgeLabel(e.k)}</b> <span class="muted" style="font-size:11px">${i+1}→${(i+1)%P.length+1}</span></td><td class="mono">${e.L.toFixed(2)} m</td><td>${e.inner?'Inner, shared':'Outer'}</td><td><input class="inp" type="number" step="0.01" min="0" data-wt="${e.k}" value="${e.auto?'':e.t}" placeholder="${(+e.t).toFixed(2)} auto" aria-label="${edgeLabel(e.k)} wall thickness"></td><td><select class="inp" data-wkind="${e.k}" data-wnb="${e.nb||''}" data-wnbk="${e.nbk||''}" aria-label="${edgeLabel(e.k)} type">${[['wall','Wall'],['railing','Railing / handrail'],['open','Open (no wall)']].map(([k,l])=>`<option value="${k}" ${e.kind===k?'selected':''}>${l}</option>`).join('')}</select></td><td><button class="btn small ghost" type="button" data-split="${i}" title="Add a corner in the middle of this wall">+ corner</button></td></tr>`).join('')}
    </tbody></table>
    <h3 class="sub3">Merge with another room</h3>
    <p class="muted" style="margin:0;font-size:12.5px">Combines two rooms into one, keeping both sets of measurements, doors and windows on the outside walls, tasks, plan points and furniture.</p>
    <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><select class="inp" id="mergeWith" style="max-width:220px" aria-label="Room to merge with">${roomList().filter(o=>o.level===r.level&&o.id!==r.id).map(o=>`<option value="${o.id}" ${(UI.mergePick||{}).with===o.id?'selected':''}>${esc(o.name)}</option>`).join('')}</select>
      <input class="inp" id="mergeName" style="max-width:220px" value="${esc((UI.mergePick||{}).name||'')}" placeholder="Name, e.g. Hall & staircase" aria-label="Name of the merged room">
      <button class="btn small" type="button" id="mergeGo">${UI.mergeSure===r.id?'Tap again to merge':'Merge'}</button></div>
-   <h3 class="sub3">Stairs</h3>${(()=>{ const sc=r.stairs||{}; const type=sc.type||(isStairRoom(r)?'curved':'none'); return `<div class="grid2"><label class="f">Staircase in this room<select data-stf="type"><option value="none" ${type==='none'?'selected':''}>None</option><option value="straight" ${type==='straight'?'selected':''}>Straight flight</option><option value="curved" ${type==='curved'?'selected':''}>Curved (turns at the top)</option><option value="l" ${type==='l'?'selected':''}>L-shape (one turn)</option><option value="u" ${type==='u'?'selected':''}>U-shape (two turns)</option></select></label>
+   <h3 class="sub3">Stairs</h3>${(()=>{ const sc=r.stairs||{}; const type=sc.type||(isStairRoom(r)?'curved':'none'); return `<div class="grid2"><label class="f">Staircase in this room<select data-stf="type"><option value="none" ${type==='none'?'selected':''}>None</option><option value="straight" ${type==='straight'?'selected':''}>Straight flight</option><option value="curved" ${type==='curved'?'selected':''}>Curved (turns at the top)</option><option value="l" ${type==='l'?'selected':''}>L-shape (one turn)</option><option value="u" ${type==='u'?'selected':''}>U-shape (two turns)</option><option value="spiral" ${type==='spiral'?'selected':''}>Spiral (round a pole)</option><option value="well" ${type==='well'?'selected':''}>Open stairwell (stairs from the floor below)</option></select></label>
+   ${type==='spiral'?`<label class="f">First step towards the<select data-stf="start">${[['FR','Front-right'],['FL','Front-left'],['BR','Back-right'],['BL','Back-left']].map(([k,l])=>`<option value="${k}" ${(sc.start||'FR')===k?'selected':''}>${l}</option>`).join('')}</select></label><label class="f">Winds<select data-stf="dir"><option value="-1" ${(+(sc.dir??-1))===-1?'selected':''}>Anticlockwise going up</option><option value="1" ${(+sc.dir)===1?'selected':''}>Clockwise going up</option></select></label><label class="f">Diameter (m)<input data-stf="width" type="number" step="0.05" min="0.9" value="${sc.width||''}" placeholder="${Math.min(r.w,r.d).toFixed(2)}"></label>`:''}
    ${type==='u'||type==='l'?`<label class="f">First step in the<select data-stf="start">${[['FR','Front-right corner'],['FL','Front-left corner'],['BR','Back-right corner'],['BL','Back-left corner']].map(([k,l])=>`<option value="${k}" ${(sc.start||'FR')===k?'selected':''}>${l}</option>`).join('')}</select></label>
    <label class="f">First flight runs along the<select data-stf="dir">${(()=>{ const st=sc.start||'FR'; const opts={FR:[[-1,'front wall (towards the left)'],[1,'right wall (towards the back)']],FL:[[1,'front wall (towards the right)'],[-1,'left wall (towards the back)']],BR:[[1,'back wall (towards the left)'],[-1,'right wall (towards the front)']],BL:[[-1,'back wall (towards the right)'],[1,'left wall (towards the front)']]}[st]; return opts.map(([v,l])=>`<option value="${v}" ${(+(sc.dir??-1))===v?'selected':''}>${l}</option>`).join(''); })()}</select></label>
    <label class="f">Stair width (m)<input data-stf="width" type="number" step="0.05" min="0.6" value="${sc.width||''}" placeholder="auto"></label><span></span>
@@ -2174,7 +2204,7 @@ function shapeEditorHTML(r){ const P=roomPoly(r); const lv=r.level; const B=wall
    <label class="f">Stair area from front (m)<input data-stf="ay" type="number" step="0.01" min="0" value="${sc.ay??''}" placeholder="0"></label>
    <label class="f">Stair area width (m)<input data-stf="aw" type="number" step="0.01" min="0.5" value="${sc.aw??''}" placeholder="${r.w}"></label>
    <label class="f">Stair area depth (m)<input data-stf="ad" type="number" step="0.01" min="0.5" value="${sc.ad??''}" placeholder="${r.d}"></label>`:''}
-   ${type!=='none'&&type!=='u'&&type!=='l'?`<label class="f">Runs along<select data-stf="wall">${roomEdges(r).map(e=>`<option value="${e.k}" ${(stairCfg(r)||{}).e?.k===e.k?'selected':''}>${edgeLabel(e.k)} wall · ${e.L.toFixed(2)} m</option>`).join('')}</select></label>
+   ${type!=='none'&&type!=='u'&&type!=='l'&&type!=='well'?`<label class="f">Runs along<select data-stf="wall">${roomEdges(r).map(e=>`<option value="${e.k}" ${(stairCfg(r)||{}).e?.k===e.k?'selected':''}>${edgeLabel(e.k)} wall · ${e.L.toFixed(2)} m</option>`).join('')}</select></label>
    <label class="f">Width (m)<input data-stf="width" type="number" step="0.05" min="0.6" value="${sc.width||''}" placeholder="${(stairCfg(r)||{}).width?.toFixed(2)||''}"></label>
    <label style="display:flex;gap:8px;align-items:center;font-size:13px;align-self:end;padding-bottom:8px"><input type="checkbox" data-stf="rev" ${sc.rev?'checked':''}> Starts at the other end</label>`:''}</div>`; })()}`; }
 function bindSetupPlan(){
@@ -2410,7 +2440,7 @@ async function buildPDF(discs,lvls){
     const poly=(Pp,opt)=>pg.drawSvgPath('M'+Pp.map(q=>`${X(q[0]).toFixed(2)} ${(PH-Y(q[1])).toFixed(2)}`).join(' L')+' Z',{x:0,y:PH,...opt});
     for(const r of rs){ const c=r.outdoor?P.rgb(.92,.95,.9):disc==='arch'?P.rgb(.95,.95,.94):P.rgb(.98,.98,.98); poly(roomPoly(r),{color:c}); }
     const BB=wallBands(lv);
-    for(const {room:r,e,band} of BB){ const ws=disc==='walls'?wallState((r.walls||{})[e.k]):null; poly(band,{color:ws?hexRgb(ws.color):P.rgb(.32,.32,.34),borderColor:ws?hexRgb(ws.color):ink,borderWidth:.3}); }
+    for(const {room:r,e,band} of BB){ if(e.kind!=='wall'){ if(e.kind==='railing'&&(!e.nb||r.id<e.nb)) L(X(e.a[0]),Y(e.a[1]),X(e.b[0]),Y(e.b[1]),1.2,ink,[4,2]); continue; } const ws=disc==='walls'?wallState((r.walls||{})[e.k]):null; poly(band,{color:ws?hexRgb(ws.color):P.rgb(.32,.32,.34),borderColor:ws?hexRgb(ws.color):ink,borderWidth:.3}); }
     for(const r of rs) for(const op of (r.openings||[])){ const q=openingGeom(r,op); if(!q) continue; const bw=(BB.find(x=>x.room.id===r.id&&x.e.k===op.wall)||{e:{w:.2,t:.2}}).e; const back=bw.centered?bw.t/2+.01:(bw.inner?bw.t:bw.w)+.01, front=bw.centered?bw.t/2+.01:.01;
       poly([[q.p0[0]+q.n[0]*front,q.p0[1]+q.n[1]*front],[q.p1[0]+q.n[0]*front,q.p1[1]+q.n[1]*front],[q.p1[0]-q.n[0]*back,q.p1[1]-q.n[1]*back],[q.p0[0]-q.n[0]*back,q.p0[1]-q.n[1]*back]],{color:P.rgb(1,1,1)});
       const nx=q.n[0]*.17,ny=q.n[1]*.17; for(const p of [q.p0,q.p1]) L(X(p[0]-nx),Y(p[1]-ny),X(p[0]+nx),Y(p[1]+ny),.8,ink);
@@ -2523,7 +2553,9 @@ function handleExtraChange(t){
   if(t.id==='suWE'){ saveMeta({wallExt:Math.max(0,Number(t.value)||0)}); return true; }
   if(t.id==='suWI'){ saveMeta({wallInt:Math.max(0,Number(t.value)||0)}); return true; }
   if(t.dataset.cx!=null||t.dataset.cy!=null){ const r=S.rooms[UI.setupSel]; if(!r) return true; const P=roomPoly(r); const i=+(t.dataset.cx??t.dataset.cy); const v=Number(t.value); if(isNaN(v)) return true; P[i][t.dataset.cx!=null?0:1]=v; setRoomPoly(r.id,P); return true; }
-  if(t.dataset.stf){ const r=clone(S.rooms[UI.setupSel]); const k=t.dataset.stf; r.stairs={...(r.stairs||{}),[k]:t.type==='checkbox'?t.checked:['width','ax','ay','aw','ad'].includes(k)?(t.value===''?'':Number(t.value)):k==='dir'?Number(t.value):t.value}; if(k==='start') r.stairs.dir={FR:-1,FL:1,BR:1,BL:-1}[t.value]; saveRoom(r.id,r); return true; }
+  if(t.dataset.wkind){ const r=clone(S.rooms[UI.setupSel]); r.wtype={...(r.wtype||{})}; if(t.value==='wall') delete r.wtype[t.dataset.wkind]; else r.wtype[t.dataset.wkind]=t.value; saveRoom(r.id,r);
+    if(t.dataset.wnb&&S.rooms[t.dataset.wnb]){ const o=clone(S.rooms[t.dataset.wnb]); o.wtype={...(o.wtype||{})}; if(t.value==='wall') delete o.wtype[t.dataset.wnbk]; else o.wtype[t.dataset.wnbk]=t.value; saveRoom(o.id,o); } return true; }
+  if(t.dataset.stf){ const r=clone(S.rooms[UI.setupSel]); const k=t.dataset.stf; r.stairs={...(r.stairs||{}),[k]:t.type==='checkbox'?t.checked:['width','ax','ay','aw','ad'].includes(k)?(t.value===''?'':Number(t.value)):k==='dir'?Number(t.value):t.value}; if(k==='start'&&r.stairs.type!=='spiral') r.stairs.dir={FR:-1,FL:1,BR:1,BL:-1}[t.value]; saveRoom(r.id,r); return true; }
   if(t.dataset.wt){ const r=clone(S.rooms[UI.setupSel]); r.wt={...(r.wt||{})}; const v=Number(t.value); if(v>0) r.wt[t.dataset.wt]=v; else delete r.wt[t.dataset.wt]; saveRoom(r.id,r); return true; }
   if(t.id==='suD'){ saveMeta({depth:Math.max(0,Number(t.value)||0)}); return true; }
   if(t.dataset.height!=null){ const h=[...(S.meta.heights||[2.9,2.9,2.4])]; h[Number(t.dataset.height)]=Math.max(1,Number(t.value)||2.7); saveMeta({heights:h}); return true; }
