@@ -34,7 +34,7 @@
 }
 *{box-sizing:border-box}
 html,body{height:100%;margin:0;touch-action:pan-x pan-y;-webkit-text-size-adjust:100%;text-size-adjust:100%}
-body{background:var(--paper);color:var(--ink);font:14px/1.45 var(--body);display:grid;grid-template-rows:auto auto 1fr;overflow:hidden}
+body{background:var(--paper);color:var(--ink);font:14px/1.45 var(--body);display:grid;grid-template-rows:auto auto auto 1fr;overflow:hidden}
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
@@ -54,6 +54,12 @@ h1,h2,h3{font-family:var(--display);font-weight:700;margin:0;text-wrap:balance;l
 .overall .meta{font-size:12px;color:var(--muted)}
 nav.tabs{display:flex;gap:2px;background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:3px;margin-left:auto}
 nav.tabs{border-radius:12px}
+.subnav{display:flex;gap:4px;padding:6px 18px;background:var(--panel);border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:none}
+.subnav[hidden]{display:none}
+.subnav button{border:0;background:transparent;padding:6px 12px;border-radius:999px;font:600 13px var(--body);color:var(--muted);white-space:nowrap}
+.subnav button:hover{color:var(--ink);background:var(--paper)}
+.subnav button[aria-current="page"]{background:var(--ink);color:var(--panel)}
+#newTaskBtn[hidden]{display:none!important}
 nav.tabs button{border:0;background:transparent;padding:6px 11px;border-radius:9px;font:600 13.5px var(--body);color:var(--muted);display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
 nav.tabs button svg{width:15px;height:15px;flex:none}
 nav.tabs .s{display:none}
@@ -96,6 +102,13 @@ textarea{resize:vertical}
 /* House view */
 .house{display:grid;grid-template-columns:minmax(0,1fr) 380px;height:100%;min-height:520px}
 .stage-wrap{display:flex;flex-direction:column;min-width:0;min-height:0;position:relative}
+.tsel{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--muted)}
+.tsel select{border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:4px 8px;font-size:12.5px;color:var(--ink)}
+.pop{position:relative}
+.pop>summary{list-style:none;cursor:pointer}
+.pop>summary::-webkit-details-marker{display:none}
+.pop-body{position:fixed;z-index:20;background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.15);padding:8px 12px;display:flex;flex-direction:column;gap:6px;min-width:180px;font-size:13px}
+.pop-body label{display:flex;gap:8px;align-items:center;white-space:nowrap}
 .stage-tools{display:flex;gap:8px;flex-wrap:wrap;padding:10px 14px;align-items:center;border-bottom:1px solid var(--line);background:var(--panel)}
 #stage{flex:1;position:relative;overflow:hidden;perspective:2400px;perspective-origin:50% 38%;cursor:grab;touch-action:none;min-height:380px;
   background:radial-gradient(ellipse at 50% 40%,var(--stage),var(--stage2))}
@@ -120,6 +133,7 @@ textarea{resize:vertical}
 
 .rail{border-left:1px solid var(--line);background:var(--panel);overflow:auto;min-height:0;display:flex;flex-direction:column}
 .rail section{padding:14px 16px;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:8px}
+.rail .placeholder-note{margin:0}
 .rail h2{font-size:16px}
 .rail h3{font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
 .sec-row{display:grid;grid-template-columns:1fr auto;gap:2px 8px;align-items:center;font-size:13px;cursor:pointer;padding:3px 0}
@@ -187,7 +201,8 @@ textarea{resize:vertical}
 
 /* Plans */
 .plans{display:grid;grid-template-columns:240px minmax(0,1fr) 290px;gap:0;height:100%;min-height:560px}
-.plans aside{background:var(--panel);border-right:1px solid var(--line);padding:14px;display:flex;flex-direction:column;gap:12px;overflow:auto}
+.plans aside{background:var(--panel);border-right:1px solid var(--line);padding:14px;display:flex;flex-direction:column;gap:6px;overflow:auto}
+.plans aside .pl-level{padding-bottom:8px}
 .plans aside.right{border-right:0;border-left:1px solid var(--line)}
 .tools{display:grid;grid-template-columns:1fr 1fr;gap:4px}
 .tools .wide{grid-column:span 2}
@@ -294,6 +309,22 @@ g.armed{outline:none!important}
 .un-row{display:flex;gap:8px;align-items:center;font-size:12.5px;padding:3px 0}
 .btbl tr[data-circ]{cursor:pointer}
 .btbl tr[data-circ]:hover td{background:var(--paper)}
+/* Side-panel folds */
+details.rfold{border-bottom:1px solid var(--line)}
+details.rfold>summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 16px;cursor:pointer}
+details.rfold>summary::-webkit-details-marker{display:none}
+details.rfold>summary h2{display:flex;align-items:center;gap:8px;font-size:15px}
+details.rfold>summary h2::before,details.afold>summary h3::before{content:"";width:7px;height:7px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(-45deg);transition:transform .15s;flex:none}
+details.rfold[open]>summary h2::before,details.afold[open]>summary h3::before{transform:rotate(45deg)}
+details.rfold>summary:hover,details.afold>summary:hover{background:var(--paper)}
+details.rfold>:not(summary){margin:0 16px}
+details.rfold[open]{padding-bottom:12px}
+details.rfold[open]>:not(summary)+:not(summary){margin-top:6px}
+details.afold{border-top:1px solid var(--line)}
+details.afold>summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 2px;cursor:pointer}
+details.afold>summary::-webkit-details-marker{display:none}
+details.afold>summary h3{display:flex;align-items:center;gap:8px;font:600 11.5px var(--body);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:0}
+details.afold[open]{padding-bottom:10px}
 /* Collapsible sections */
 details.fold{padding:0;gap:0}
 details.fold>summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:12px 14px;cursor:pointer;border-radius:10px}
@@ -368,7 +399,7 @@ details.checks>:not(summary){margin-bottom:8px}
 .export{border:1px solid var(--line);border-radius:8px;padding:10px;display:flex;flex-direction:column;gap:6px;background:var(--paper)}
 .export label{display:flex;gap:8px;align-items:center;font-size:13px}
 
-@media (max-width:1360px) and (min-width:761px){ nav.tabs button .l{display:none} nav.tabs button[aria-current="page"] .l{display:inline} nav.tabs button{padding:6px 9px} }
+@media (max-width:1100px) and (min-width:761px){ nav.tabs button .l{display:none} nav.tabs button[aria-current="page"] .l{display:inline} nav.tabs button{padding:6px 9px} }
 @media (max-width:980px){
   .elec-grid{grid-template-columns:1fr}
   .checks{position:static;max-height:none}
@@ -392,18 +423,20 @@ details.checks>:not(summary){margin-bottom:8px}
 @media (max-width:760px){
   input,select,textarea,.inp{font-size:16px!important}
   body{display:block;overflow:auto;padding-bottom:calc(70px + env(safe-area-inset-bottom))}
+  .subnav{position:sticky;top:var(--toph,52px);z-index:29;padding:6px 12px}
+  .tsel span{display:none}
   .top{position:sticky;top:0;z-index:30;padding:calc(8px + env(safe-area-inset-top)) 14px 8px;gap:10px;flex-wrap:nowrap;box-shadow:0 1px 0 var(--line)}
   .brand{min-width:0;flex:1}.brand h1{font-size:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.brand .sub{display:none}
   .overall{min-width:0;max-width:none;flex:0 0 118px;grid-template-columns:auto 1fr;gap:2px 6px}
   .overall .pct{font-size:20px}.overall .meta{display:none}.overall .bar{height:6px}
-  nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:40;margin:0;border-radius:0;border:0;border-top:1px solid var(--line);background:color-mix(in srgb,var(--panel) 94%,transparent);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);padding:4px 2px calc(4px + env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(8,1fr);max-width:none;overflow:visible}
+  nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:40;margin:0;border-radius:0;border:0;border-top:1px solid var(--line);background:color-mix(in srgb,var(--panel) 94%,transparent);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);padding:4px 2px calc(4px + env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(5,1fr);max-width:none;overflow:visible}
   nav.tabs button{flex-direction:column;gap:2px;padding:6px 0;font-size:10px;border-radius:8px}
   nav.tabs button svg{width:20px;height:20px}
   nav.tabs .l{display:none!important} nav.tabs .s{display:block}
   nav.tabs button[aria-current="page"]{box-shadow:none;background:var(--accent-soft);color:var(--accent)}
   #newTaskBtn{position:fixed;right:16px;bottom:calc(78px + env(safe-area-inset-bottom));z-index:39;width:52px;height:52px;border-radius:50%;padding:0;justify-content:center;font-size:0;box-shadow:0 6px 18px rgba(0,0,0,.25)}
   #newTaskBtn::before{content:"+";font-size:28px;line-height:1;font-weight:400}
-  body[data-view="plans"] #newTaskBtn,body[data-view="setup"] #newTaskBtn,body[data-view="electrical"] #newTaskBtn,body[data-view="budget"] #newTaskBtn,body[data-view="dump"] #newTaskBtn{display:none}
+  body[data-view="timeline"] #newTaskBtn,body[data-view="dump"] #newTaskBtn{display:none}
   .page{padding:12px}
   .stage-tools{flex-wrap:nowrap;overflow-x:auto;padding:8px 10px;scrollbar-width:none}
   .stage-tools::-webkit-scrollbar{display:none}
@@ -457,18 +490,16 @@ details.checks>:not(summary){margin-bottom:8px}
 <header class="top">
   <div class="brand"><h1 id="houseName">House</h1><span class="sub" id="houseSub">3 levels</span></div>
   <div class="overall" id="overall"></div>
-  <nav class="tabs" id="tabs" aria-label="Views">
-    <button data-view="house" title="House" aria-label="House"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/></svg><span class="l">House</span><span class="s">Home</span></button>
-    <button data-view="tasks" title="Tasks" aria-label="Tasks"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M8 12l3 3 5-6"/></svg><span class="l">Tasks</span><span class="s">Tasks</span></button>
-    <button data-view="timeline" title="Timeline" aria-label="Timeline"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h10M4 12h16M4 18h8"/><circle cx="17" cy="6" r="1.5"/><circle cx="15" cy="18" r="1.5"/></svg><span class="l">Timeline</span><span class="s">Dates</span></button>
-    <button data-view="plans" title="Plans" aria-label="Plans"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 12h9v9M12 3v5"/></svg><span class="l">Plans</span><span class="s">Plans</span></button>
-    <button data-view="electrical" title="Electrical" aria-label="Electrical"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg><span class="l">Electrical</span><span class="s">Power</span></button>
-    <button data-view="budget" title="Budget" aria-label="Budget"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 7a6 6 0 1 0 0 10"/><path d="M4 10h9M4 14h9"/></svg><span class="l">Budget</span><span class="s">Budget</span></button>
-    <button data-view="dump" title="Brain dump" aria-label="Brain dump"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 16l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z"/></svg><span class="l">Brain dump</span><span class="s">Ideas</span></button>
-    <button data-view="setup" title="Setup" aria-label="Setup"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg><span class="l">Setup</span><span class="s">Setup</span></button>
+  <nav class="tabs" id="tabs" aria-label="Sections">
+    <button data-group="house" title="Home" aria-label="Home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/></svg><span class="l">Home</span><span class="s">Home</span></button>
+    <button data-group="tasks" title="Tasks" aria-label="Tasks"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M8 12l3 3 5-6"/></svg><span class="l">Tasks</span><span class="s">Tasks</span></button>
+    <button data-group="plans" title="Plans" aria-label="Plans"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 12h9v9M12 3v5"/></svg><span class="l">Plans</span><span class="s">Plans</span></button>
+    <button data-group="budget" title="Budget" aria-label="Budget"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 7a6 6 0 1 0 0 10"/><path d="M4 10h9M4 14h9"/></svg><span class="l">Budget</span><span class="s">Budget</span></button>
+    <button data-group="setup" title="Setup" aria-label="Setup"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg><span class="l">Setup</span><span class="s">Setup</span></button>
   </nav>
   <button class="btn primary" id="newTaskBtn" type="button">+ New task</button>
 </header>
+<nav class="subnav" id="subnav" aria-label="Pages"></nav>
 <div class="banner" id="banner"></div>
 <main id="main"></main>
 <div id="toast" role="status" aria-live="polite"></div>
@@ -489,7 +520,7 @@ document.addEventListener('wheel',e=>{ if(e.ctrlKey&&!e.target.closest(ZOOM_OK))
 document.addEventListener('keydown',e=>{ if((e.ctrlKey||e.metaKey)&&['+','=','-','0'].includes(e.key)) e.preventDefault(); });
 document.addEventListener('touchmove',e=>{ if(e.touches&&e.touches.length>1&&!e.target.closest(ZOOM_OK)) e.preventDefault(); },{passive:false});
 /* ---------- Constants ---------- */
-const APP_VERSION='2026-11-22.6';
+const APP_VERSION='2026-12-07.1';
 const SECTORS=[
   {key:'walls',label:'Plastering & wall works',color:'#a47a45'},
   {key:'electrical',label:'Electrical',color:'#d29500'},
@@ -571,7 +602,7 @@ function lightSwitchEditor(p){
 function circuitFilterHTML(lv){
   const cs=circuitList().filter(c=>c.kind!=='submain'); const pts=elecPts().filter(p=>S.rooms[p.roomId]?.level===lv);
   const count=id=>pts.filter(p=>(id==='none'?!(p.circuitId&&S.circuits[p.circuitId]):p.circuitId===id)).length;
-  return `<div><h3 style="font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-bottom:6px">Circuits on this plan</h3>
+  return `<div>
    <div style="display:flex;gap:4px;margin-bottom:6px"><button type="button" class="btn small" data-circall="show">Show all</button><button type="button" class="btn small" data-circall="hide">Hide all</button></div>
    ${cs.map(c=>`<label style="display:flex;gap:8px;align-items:center;font-size:12.5px;padding:2px 0"><input type="checkbox" data-circvis="${c.id}" ${UI.hiddenCircs[c.id]?'':'checked'}><i style="width:12px;height:12px;border-radius:3px;background:${circColor(c)};flex:none"></i><span style="flex:1">${esc(cref(c))} ${esc(c.name||'')}</span><span class="muted num">${count(c.id)}</span><button type="button" class="btn ghost small" data-circonly="${c.id}" style="padding:0 4px" title="Show only this circuit">only</button></label>`).join('')}
    <label style="display:flex;gap:8px;align-items:center;font-size:12.5px;padding:2px 0"><input type="checkbox" data-circvis="none" ${UI.hiddenCircs.none?'':'checked'}><i style="width:12px;height:12px;border-radius:3px;border:1px dashed var(--muted);flex:none"></i><span style="flex:1">Not on a circuit</span><span class="muted num">${count('none')}</span></label>
@@ -706,6 +737,8 @@ function render(){
   const v=UI.view;
   if(v==='house') renderHouse(); else if(v==='tasks') renderTasks(); else if(v==='timeline') renderTimeline(); else if(v==='plans') renderPlans(); else if(v==='budget') renderBudget(); else if(v==='electrical') renderElectrical(); else if(v==='setup') renderSetup(); else renderDump();
 }
+const GROUPS=[{key:'house',views:[['house','House']]},{key:'tasks',views:[['tasks','Board'],['timeline','Timeline'],['dump','Brain dump']]},{key:'plans',views:[['plans','Floor plans'],['electrical','Electrical']]},{key:'budget',views:[['budget','Budget']]},{key:'setup',views:[['setup','Setup']]}];
+const groupOf=v=>GROUPS.find(g=>g.views.some(x=>x[0]===v))||GROUPS[0];
 function renderTop(){
   $('#houseName').textContent=S.meta.name||'My house';
   const rooms=roomList(); const p=progress(items());
@@ -713,7 +746,9 @@ function renderTop(){
   let meta=`${p.done} of ${p.total} items done`;
   if(S.meta.target){ const d=daysBetween(todayISO(),S.meta.target); meta+= d>=0?` · ${Math.ceil(d/7)} weeks to target (${fmtD(S.meta.target)})`:` · target date passed`; }
   $('#overall').innerHTML=`<div class="pct num">${p.pct??0}%</div><div class="bar" title="Overall progress"><i style="width:${p.pct??0}%"></i></div><div class="meta num">${esc(meta)}</div>`;
-  document.querySelectorAll('#tabs button').forEach(b=>b.setAttribute('aria-current',b.dataset.view===UI.view?'page':'false'));
+  const grp=groupOf(UI.view); document.querySelectorAll('#tabs button').forEach(b=>b.setAttribute('aria-current',b.dataset.group===grp.key?'page':'false'));
+  const sn=$('#subnav'); if(grp.views.length>1){ sn.innerHTML=grp.views.map(([v,l])=>`<button type="button" data-view="${v}" aria-current="${v===UI.view?'page':'false'}">${l}</button>`).join(''); sn.hidden=false; } else { sn.innerHTML=''; sn.hidden=true; }
+  const nt=$('#newTaskBtn'); if(nt) nt.hidden=!['house','tasks'].includes(grp.key);
 }
 
 /* ----- House (3D) ----- */
@@ -723,11 +758,13 @@ function renderHouse(){
     main.innerHTML=`<section class="house">
       <div class="stage-wrap">
         <div class="stage-tools">
+          <div class="seg" role="group" aria-label="View"><button type="button" id="dim3">3D</button><button type="button" id="dim2">2D</button></div>
           <div class="seg" id="levelSeg" role="group" aria-label="Level"></div>
-          <div class="seg" id="layerSeg" role="group" aria-label="Layer"></div>
-          <div class="seg" role="group" aria-label="View"><button type="button" id="dim3">3D</button><button type="button" id="dim2">2D plan</button></div>
-          <div class="seg" role="group" aria-label="Furniture"><button type="button" id="furnTog">Furniture</button></div>
-          <div class="seg" role="group" aria-label="Walls" id="wallSeg"><button type="button" id="wallLow">Cutaway</button><button type="button" id="wallFull">Full height</button></div>
+          <label class="tsel" for="layerSel"><span>Colour by</span><select id="layerSel"><option value="progress">Progress</option><option value="walls">Wall works</option><option value="electrical">Electrical</option><option value="plumbing">Plumbing</option></select></label>
+          <details class="pop" id="viewOpts"><summary class="btn small">View ▾</summary><div class="pop-body">
+            <label><input type="checkbox" id="furnTog"> Furniture</label>
+            <label id="wallSeg"><input type="checkbox" id="wallFull"> Full-height walls</label>
+          </div></details>
         </div>
         <div id="stage"><div id="world"></div><div id="plan2d"></div>
           <div class="stage-foot"><div><div class="legend" id="legend"></div><div class="hint">Drag to turn · scroll or use + / − to zoom · click a room to open it</div></div>
@@ -737,12 +774,10 @@ function renderHouse(){
       <aside class="rail" id="rail"></aside></section>`;
     bindStage();
   }
-  $('#levelSeg').innerHTML=[['all','All levels'],[0,'Ground'],[1,'First'],[2,'Roof']].map(([k,l])=>`<button type="button" data-level="${k}" aria-pressed="${String(UI.level)===String(k)}">${l}</button>`).join('');
-  $('#layerSeg').innerHTML=[['progress','Progress'],['walls','Wall works'],['electrical','Electrical'],['plumbing','Plumbing']].map(([k,l])=>`<button type="button" data-layer="${k}" aria-pressed="${UI.layer===k}">${l}</button>`).join('');
-  $('#wallLow').setAttribute('aria-pressed',String(!UI.full)); $('#wallFull').setAttribute('aria-pressed',String(UI.full));
-  $('#furnTog').setAttribute('aria-pressed',String(UI.furn3d!==false)); $('#dim3').setAttribute('aria-pressed',String(UI.dim==='3d')); $('#dim2').setAttribute('aria-pressed',String(UI.dim==='2d'));
+  $('#levelSeg').innerHTML=[['all','All'],[0,'Ground'],[1,'First'],[2,'Roof']].map(([k,l])=>`<button type="button" data-level="${k}" aria-pressed="${String(UI.level)===String(k)}">${l}</button>`).join('');
+  $('#layerSel').value=UI.layer; $('#wallFull').checked=!!UI.full; $('#furnTog').checked=UI.furn3d!==false; $('#dim3').setAttribute('aria-pressed',String(UI.dim==='3d')); $('#dim2').setAttribute('aria-pressed',String(UI.dim==='2d'));
   $('#wallSeg').style.display=UI.dim==='2d'?'none':''; $('#stage').classList.toggle('flat',UI.dim==='2d');
-  const hint=$('#stage .hint'); if(hint) hint.textContent=UI.dim==='2d'?'Click a room to open it':'Drag to turn · scroll or use + / − to zoom · click a room to open it';
+  const hint=$('#stage .hint'); if(hint) hint.textContent=UI.dim==='2d'?'Tap a room to select it':(matchMedia('(pointer:coarse)').matches?'One finger turns · two fingers move · pinch zooms':'Drag to turn · right-drag or Shift-drag to move · scroll to zoom');
   $('#stage .zoom').style.display=UI.dim==='2d'?'none':'';
   if(UI.dim==='2d') build2D(); else build3D(); renderLegend(); renderRail();
 }
@@ -795,23 +830,30 @@ function build3D(){
   applyCam();
 }
 function applyCam(){ const w=$('#world'); if(!w) return; const n=UI.level==='all'?3:1; const zc=(n-1)*levelGap()/2+40;
-  w.style.transform=`scale(${UI.zoom}) rotateX(${UI.tilt}deg) rotateZ(${UI.spin}deg) translateZ(${-zc}px)`; }
+  w.style.transform=`translate(${UI.panX||0}px, ${UI.panY||0}px) scale(${UI.zoom}) rotateX(${UI.tilt}deg) rotateZ(${UI.spin}deg) translateZ(${-zc}px)`; }
 function bindStage(){
-  const st=$('#stage'); let drag=null; UI._dragged=false;
-  const tp=new Map(); let pz=null;
-  st.addEventListener('pointerdown',e=>{ tp.set(e.pointerId,{x:e.clientX,y:e.clientY}); if(tp.size===2){ const a=[...tp.values()]; pz={d:Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y),z:UI.zoom}; drag=null; UI._dragged=true; } },true);
-  st.addEventListener('pointermove',e=>{ if(!tp.has(e.pointerId)) return; tp.set(e.pointerId,{x:e.clientX,y:e.clientY}); if(pz&&tp.size===2){ const a=[...tp.values()]; const d=Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y); if(UI.dim!=='2d'&&pz.d>0){ UI.zoom=Math.max(.3,Math.min(3,pz.z*d/pz.d)); applyCam(); } } },true);
-  const endp=e=>{ tp.delete(e.pointerId); if(tp.size<2) pz=null; }; st.addEventListener('pointerup',endp,true); st.addEventListener('pointercancel',endp,true);
-  st.addEventListener('pointerdown',e=>{ if(UI.dim==='2d'||e.target.closest('.zoom,.legend')) return; drag={x:e.clientX,y:e.clientY,spin:UI.spin,tilt:UI.tilt}; UI._dragged=false; });
-  window.addEventListener('pointermove',e=>{ if(!drag||pz) return; const dx=e.clientX-drag.x, dy=e.clientY-drag.y; if(Math.abs(dx)+Math.abs(dy)>4){UI._dragged=true; st.classList.add('drag');}
-    UI.spin=drag.spin+dx*.4; UI.tilt=Math.max(8,Math.min(84,drag.tilt-dy*.3)); applyCam(); });
-  window.addEventListener('pointerup',()=>{ drag=null; st.classList.remove('drag'); });
-  st.addEventListener('wheel',e=>{ if(UI.dim==='2d') return; e.preventDefault(); UI.zoom=Math.max(.3,Math.min(3,UI.zoom*Math.exp(-e.deltaY*.0012))); applyCam(); },{passive:false});
+  const st=$('#stage'); const P=new Map(); let g=null; UI._dragged=false;
+  const pts=()=>[...P.values()];
+  const snap=()=>{ const a=pts(); if(a.length>=2){ const m={x:(a[0].x+a[1].x)/2,y:(a[0].y+a[1].y)/2}; return {n:2,mx:m.x,my:m.y,d:Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y),zoom:UI.zoom,px:UI.panX||0,py:UI.panY||0,spin:UI.spin,tilt:UI.tilt}; }
+    const p=a[0]; return {n:1,x:p.x,y:p.y,spin:UI.spin,tilt:UI.tilt,px:UI.panX||0,py:UI.panY||0,pan:p.pan}; };
+  st.addEventListener('pointerdown',e=>{ if(UI.dim==='2d'||e.target.closest('.zoom,.legend')) return; P.set(e.pointerId,{x:e.clientX,y:e.clientY,pan:e.button===2||e.button===1||e.shiftKey}); try{ st.setPointerCapture(e.pointerId); }catch(_){} g=snap(); if(P.size===1) UI._dragged=false; });
+  st.addEventListener('pointermove',e=>{ if(!P.has(e.pointerId)||!g) return; const old=P.get(e.pointerId); P.set(e.pointerId,{...old,x:e.clientX,y:e.clientY}); const a=pts();
+    if(a.length>=2&&g.n===2){ const mx=(a[0].x+a[1].x)/2, my=(a[0].y+a[1].y)/2, d=Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y);
+      UI.zoom=Math.max(.3,Math.min(4,g.zoom*(g.d>0?d/g.d:1))); UI.panX=g.px+(mx-g.mx); UI.panY=g.py+(my-g.my); UI._dragged=true; applyCam(); return; }
+    if(a.length===1&&g.n===1){ const dx=e.clientX-g.x, dy=e.clientY-g.y; if(Math.abs(dx)+Math.abs(dy)>5){ UI._dragged=true; st.classList.add('drag'); } if(!UI._dragged) return;
+      if(g.pan){ UI.panX=g.px+dx; UI.panY=g.py+dy; } else { UI.spin=g.spin+dx*.35; UI.tilt=Math.max(5,Math.min(88,g.tilt-dy*.3)); } applyCam(); } });
+  const up=e=>{ if(!P.has(e.pointerId)) return; P.delete(e.pointerId); st.classList.remove('drag'); g=P.size?snap():null; };
+  st.addEventListener('pointerup',up); st.addEventListener('pointercancel',up);
+  st.addEventListener('contextmenu',e=>{ if(UI.dim!=='2d') e.preventDefault(); });
+  st.addEventListener('wheel',e=>{ if(UI.dim==='2d') return; e.preventDefault();
+    const mouseWheel=e.deltaMode===1||(e.deltaX===0&&Math.abs(e.deltaY)>=40&&Number.isInteger(e.deltaY));
+    if(e.ctrlKey||mouseWheel){ UI.zoom=Math.max(.3,Math.min(4,UI.zoom*Math.exp(-e.deltaY*(e.ctrlKey?.01:.0012)))); }
+    else { UI.panX=(UI.panX||0)-e.deltaX; UI.panY=(UI.panY||0)-e.deltaY; } applyCam(); },{passive:false});
   st.addEventListener('click',e=>{
-    if(e.target.closest('#zin')){UI.zoom=Math.min(3,UI.zoom*1.2);applyCam();return;}
+    if(e.target.closest('#zin')){UI.zoom=Math.min(4,UI.zoom*1.2);applyCam();return;}
     if(e.target.closest('#zout')){UI.zoom=Math.max(.3,UI.zoom/1.2);applyCam();return;}
-    if(e.target.closest('#zreset')){UI.spin=-32;UI.tilt=52;UI.zoom=null;build3D();return;}
-    if(UI._dragged) return;
+    if(e.target.closest('#zreset')){UI.spin=-32;UI.tilt=52;UI.zoom=null;UI.panX=0;UI.panY=0;build3D();return;}
+    if(UI._dragged){ UI._dragged=false; return; }
     const f=e.target.closest('.fl'); if(f){ const id=f.dataset.room; twoTap('room:'+id,f,roomInfo(id),()=>openRoom(id)); return; }
     const f2=e.target.closest('[data-room2]'); if(f2){ const id=f2.dataset.room2; twoTap('room:'+id,f2,roomInfo(id),()=>openRoom(id)); }
   });
@@ -835,21 +877,20 @@ function renderRail(){
   const waiting=ts.filter(t=>t.status==='waiting');
   const overdue=ts.filter(isOver).length;
   rail.innerHTML=note+`
-  <section><h2>Progress by trade</h2>
+  <details class="rfold" data-fold="r-prog" ${foldOpen("r-prog",true)}><summary><h2>Progress by trade</h2></summary>
    ${SECTORS.map(s=>{const p=bs[s.key];return `<div class="sec-row" data-sector="${s.key}" title="Show these tasks"><span style="display:flex;gap:7px;align-items:center"><i class="dot" style="background:${s.color}"></i>${esc(s.label)}</span><span class="n">${p.total?`${p.done}/${p.total} · ${p.pct}%`:'nothing logged'}</span><div class="bar"><i style="width:${p.pct||0}%;background:${s.color}"></i></div></div>`}).join('')}
-   <p class="muted" style="font-size:12px;margin:0">Counts tasks, wall stages and plan points.${overdue?` <b style="color:var(--bad)">${overdue} overdue.</b>`:''}</p>
-  </section>
-  <section><div style="display:flex;justify-content:space-between;align-items:center"><h2>Next up</h2><span class="muted num" style="font-size:12px">${open.length} open</span></div>
+   <p class="muted" style="font-size:12px;margin:2px 16px 0">Counts tasks, wall stages and plan points.${overdue?` <b style="color:var(--bad)">${overdue} overdue.</b>`:''}</p>
+  </details>
+  <details class="rfold" data-fold="r-next" ${foldOpen("r-next",true)}><summary><h2>Next up</h2><span class="muted num" style="font-size:12px">${open.length} open</span></summary>
    ${open.slice(0,7).map(taskLi).join('')||'<div class="empty">No open tasks. Add some, or use Brain dump.</div>'}
-  </section>
-  ${waiting.length?`<section><h2>Waiting on</h2>${waiting.map(taskLi).join('')}</section>`:''}
-  <section><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h2>What should I do next?</h2>
-   ${CAP.sample?`<button class="btn small" type="button" id="adviceBtn" ${UI.advice.busy?'disabled':''}>${UI.advice.busy?'Thinking…':'Ask Claude'}</button>`:''}</div>
+  </details>
+  ${waiting.length?`<details class="rfold" data-fold="r-wait" ${foldOpen('r-wait',true)}><summary><h2>Waiting on</h2><span class="muted num" style="font-size:12px">${waiting.length}</span></summary>${waiting.map(taskLi).join('')}</details>`:''}
+  <details class="rfold" data-fold="r-ai" ${foldOpen("r-ai",false)}><summary><h2>What should I do next?</h2>${CAP.sample?`<button class="btn small" type="button" id="adviceBtn" ${UI.advice.busy?'disabled':''}>${UI.advice.busy?'Thinking…':'Ask Claude'}</button>`:''}</summary>
    ${CAP.sample?`<div class="ai-out" id="adviceOut">${esc(UI.advice.text)}</div>`:'<div class="empty">AI suggestions work on the published page.</div>'}
-  </section>
-  <section><div style="display:flex;justify-content:space-between;align-items:center"><h2>Rooms</h2><button class="btn small" type="button" id="addRoomBtn">+ Add room</button></div>
+  </details>
+  <details class="rfold" data-fold="r-rooms" ${foldOpen("r-rooms",false)}><summary><h2>Rooms</h2><button class="btn small" type="button" id="addRoomBtn">+ Add room</button></summary>
    ${LEVELS.map((L,lv)=>`<div><div class="muted" style="font:600 11px var(--body);letter-spacing:.08em;text-transform:uppercase;margin:4px 0">${L}</div>${roomList().filter(r=>r.level===lv).map(r=>{const p=progress(items({room:r.id}));return `<div class="sec-row" data-room-open="${r.id}"><span>${esc(r.name)}</span><span class="n">${p.total?p.pct+'%':'—'}</span></div>`}).join('')}</div>`).join('')}
-  </section>
+  </details>
   `;
 }
 function roomPanel(id){
@@ -1176,7 +1217,8 @@ function syncPlanBubble(){ if(UI.view!=='plans') return; const i=selInfo(); if(i
 /* ---------- Events ---------- */
 document.addEventListener('click',e=>{
   const t=e.target;
-  const v=t.closest('#tabs button'); if(v){ go(v.dataset.view); return; }
+  const gb=t.closest('#tabs button'); if(gb){ const g=GROUPS.find(x=>x.key===gb.dataset.group); UI.lastIn=UI.lastIn||{}; go(groupOf(UI.view).key===g.key?g.views[0][0]:(UI.lastIn[g.key]||g.views[0][0])); return; }
+  const sv=t.closest('#subnav button'); if(sv){ go(sv.dataset.view); return; }
   const gv=t.closest('[data-goview]'); if(gv){ go(gv.dataset.goview); return; }
   if(UI.view==='electrical'&&handleElecClick(t)) return;
   if(handleExtraClick(t,e)) return;
@@ -1184,9 +1226,8 @@ document.addEventListener('click',e=>{
   const ot=t.closest('[data-open-task]'); if(ot){ const id=ot.dataset.openTask; twoTap('task:'+id,ot,taskInfo(id),()=>openTask(id)); return; }
   const lb=t.closest('[data-level]'); if(lb){ UI.level=lb.dataset.level==='all'?'all':Number(lb.dataset.level); UI.zoom=null; renderHouse(); return; }
   const ly=t.closest('[data-layer]'); if(ly){ UI.layer=ly.dataset.layer; renderHouse(); return; }
-  if(t.closest('#wallLow')){ UI.full=false; renderHouse(); return; }
-  if(t.closest('#wallFull')){ UI.full=true; renderHouse(); return; }
-  if(t.closest('#furnTog')){ UI.furn3d=UI.furn3d===false; renderHouse(); return; }
+
+
   if(t.closest('#dim3')){ UI.dim='3d'; UI.zoom=null; renderHouse(); return; }
   if(t.closest('#dim2')){ UI.dim='2d'; renderHouse(); return; }
   if(t.closest('#railBack')){ if(UI.editRoom&&UI.editRoom!=='new'){UI.editRoom=null;} else {UI.editRoom=null; UI.room=null;} renderHouse(); return; }
@@ -1234,6 +1275,9 @@ document.addEventListener('change',e=>{
   if(t.id==='troom'){ UI.tf.room=t.value; renderTasks(); return; }
   if(t.id==='tlTarget'){ saveMeta({target:t.value}); return; }
   if(t.id==='tlDays'){ saveMeta({daysPerWeek:Math.max(1,Math.min(7,Number(t.value)||3))}); return; }
+  if(t.id==='layerSel'){ UI.layer=t.value; renderHouse(); return; }
+  if(t.id==='wallFull'){ UI.full=t.checked; renderHouse(); return; }
+  if(t.id==='furnTog'){ UI.furn3d=t.checked; renderHouse(); return; }
   if(t.dataset.player){ UI.planLayers[t.dataset.player]=t.checked; renderPlans(); return; }
   if(t.id==='ptLabel'){ const p=clone(S.points[UI.planSel]); p.label=t.value; savePoint(UI.planSel,p); return; }
   if(t.id==='ptDone'){ const p=clone(S.points[UI.planSel]); p.done=t.checked; savePoint(UI.planSel,p); return; }
@@ -1342,20 +1386,20 @@ function renderPlans(){
   $('#main').innerHTML=`<section class="plans">
    <aside>
      <div class="pl-level">${H3('Level')}<div class="seg">${LEVELS.map((l,i)=>`<button type="button" data-plevel="${i}" aria-pressed="${lv===i}">${l.split(' ')[0]}</button>`).join('')}</div></div>
-     <div class="pl-show">${H3('Show')}${[['furniture','Furniture'],['walls','Wall works'],['electrical','Electrical & lighting'],['plumbing','Plumbing & gas']].map(([k,l])=>`<label style="display:flex;gap:8px;align-items:center;font-size:13px;padding:2px 0"><input type="checkbox" data-player="${k}" ${UI.planLayers[k]?'checked':''}>${l}</label>`).join('')}
+     <details class="afold pl-show" data-fold="pl-show" ${foldOpen('pl-show',false)}><summary><h3>Layers</h3></summary>${[['furniture','Furniture'],['walls','Wall works'],['electrical','Electrical & lighting'],['plumbing','Plumbing & gas']].map(([k,l])=>`<label style="display:flex;gap:8px;align-items:center;font-size:13px;padding:2px 0"><input type="checkbox" data-player="${k}" ${UI.planLayers[k]?'checked':''}>${l}</label>`).join('')}
        <label style="display:flex;gap:8px;align-items:center;font-size:13px;padding:2px 0"><input type="checkbox" id="plByCirc" ${UI.planByCirc!==false?'checked':''}>Colour points by circuit</label>
-       <label style="display:flex;gap:8px;align-items:center;font-size:13px;padding:2px 0"><input type="checkbox" id="plHeights" ${UI.planHeights!==false?'checked':''}>Show mounting heights</label></div>
-     ${UI.planLayers.electrical?`<div class="pl-circ">${circuitFilterHTML(lv)}</div>`:''}
-     <div class="pl-tools">${H3('Place a point')}<div class="tools"><button type="button" data-tool="select" aria-pressed="${UI.tool==='select'}" class="wide"><span class="glyph" style="--c:var(--muted)">↖</span>Select / move</button>
+       <label style="display:flex;gap:8px;align-items:center;font-size:13px;padding:2px 0"><input type="checkbox" id="plHeights" ${UI.planHeights!==false?'checked':''}>Show mounting heights</label></details>
+     ${UI.planLayers.electrical&&circuitList().length?`<details class="afold pl-circ" data-fold="pl-circ" ${foldOpen('pl-circ',false)}><summary><h3>Circuits</h3><span class="muted" style="font-size:11.5px">${Object.keys(UI.hiddenCircs).length?'some hidden':'all shown'}</span></summary>${circuitFilterHTML(lv)}</details>`:''}
+     <details class="afold pl-tools" data-fold="pl-tools" ${foldOpen('pl-tools',true)}><summary><h3>Add to plan</h3></summary><div class="tools"><button type="button" data-tool="select" aria-pressed="${UI.tool==='select'}" class="wide"><span class="glyph" style="--c:var(--muted)">↖</span>Select / move</button>
      ${[['Power & data',['socket','switch','data','ac','fan','alarm','cu']],['Lighting',['light']],['Plumbing & gas',['cold','hot','waste','gas']]].map(([h,keys])=>`<div class="tool-h">${h}</div>`+PTYPES.filter(p=>keys.includes(p.key)&&(p.key!=='cu'||pointList().some(q=>q.type==='cu'))).map(p=>`<button type="button" data-tool="${p.key}" aria-pressed="${UI.tool===p.key}" title="${esc(p.label)}"><span class="glyph" style="--c:${SEC[p.sector].color}">${p.g}</span>${esc(p.label.replace(' / CO alarm','').replace('Smoke / heat','Alarm'))}</button>`).join('')).join('')}
      <div class="tool-h">Furniture & fittings</div><button type="button" class="wide" data-tool="furn" aria-pressed="${UI.tool==='furn'}"><span class="glyph" style="--c:#b07a3c">▭</span>Furniture library…</button></div>
-     ${UI.tool==='furn'?furnLibrary():''}</div>
-     <div class="export pl-export">${H3('Export PDF drawings')}
+     ${UI.tool==='furn'?furnLibrary():''}</details>
+     <details class="afold pl-export" data-fold="pl-export" ${foldOpen('pl-export',false)}><summary><h3>Export PDF</h3></summary><div class="export">
        ${[['arch','Architectural'],['elec','Electrical & lighting'],['db','Distribution board schedules'],['plumb','Plumbing & gas'],['walls','Wall works']].map(([k,l])=>`<label><input type="checkbox" data-expd="${k}" ${UI.exp.disc[k]?'checked':''}>${l}</label>`).join('')}
        <div class="muted" style="font-size:11.5px;margin-top:4px">Levels</div>
        ${LEVELS.map((l,i)=>`<label><input type="checkbox" data-expl="${i}" ${UI.exp.levels[i]?'checked':''}>${l}</label>`).join('')}
        <button class="btn primary" type="button" id="expBtn" ${UI.exp.busy?'disabled':''}>${UI.exp.busy?'Building PDF…':'Download PDF (A3)'}</button>
-       <span class="muted" style="font-size:11.5px">One A3 sheet per drawing and level, drawn to a standard scale with a title block and schedule.</span></div>
+       <span class="muted" style="font-size:11.5px">One A3 sheet per drawing and level, drawn to a standard scale with a title block and schedule.</span></div></details>
    </aside>
    <div class="plan-stage" id="planStage"><svg id="planSvg" class="${UI.tool!=='select'?'placing':''}" data-vb="${vb.join(' ')}" viewBox="${planViewBox(vb).join(' ')}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="${LEVELS[lv]} plan">${svg}</svg>
      <div class="plan-tools"><button type="button" id="pzIn" title="Zoom in" aria-label="Zoom in">+</button><button type="button" id="pzOut" title="Zoom out" aria-label="Zoom out">−</button><button type="button" id="pzFit" title="Fit plan" aria-label="Fit plan">⤢</button><span class="zl" id="pzLabel">${Math.round((UI.pz?.k||1)*100)}%</span><button type="button" id="pzUndo" title="Undo (Ctrl/Cmd+Z)" aria-label="Undo">↶</button></div></div>
@@ -2355,7 +2399,7 @@ document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==
 setTimeout(checkForUpdate,3000);
 /* ---------- Routing ---------- */
 const VIEWS=['house','tasks','timeline','plans','electrical','budget','dump','setup'];
-function go(v){ disarm(); if(v!=='plans'){ UI.selExpanded=false; UI.planSel=null; UI.furnSel=null; } UI.view=v; document.body.dataset.view=v; if(location.hash!=='#'+v) history.replaceState(null,'','#'+v); const a=document.activeElement; a&&a.blur&&a.blur(); deferred=false; $('#main').innerHTML=''; render(); }
+function go(v){ UI.lastIn=UI.lastIn||{}; UI.lastIn[groupOf(v).key]=v; disarm(); if(v!=='plans'){ UI.selExpanded=false; UI.planSel=null; UI.furnSel=null; } UI.view=v; document.body.dataset.view=v; if(location.hash!=='#'+v) history.replaceState(null,'','#'+v); const a=document.activeElement; a&&a.blur&&a.blur(); deferred=false; $('#main').innerHTML=''; render(); }
 window.addEventListener('hashchange',()=>{ const h=location.hash.slice(1); if(VIEWS.includes(h)&&h!==UI.view) go(h); });
 window.addEventListener('resize',()=>{ if(UI.view==='house'&&UI.dim==='3d'){ UI.zoom=null; build3D(); } });
 
@@ -2373,6 +2417,10 @@ window.addEventListener('resize',()=>{ if(UI.view==='house'&&UI.dim==='3d'){ UI.
   store.watch('furniture',o=>{S.furniture=o; scheduleRender();});
   store.watchDoc('meta/house',m=>{ if(m) S.meta={...S.meta,...m}; scheduleRender(); });
   window.HUB={S,store,UI,gh};
+  try{ const top=$('.top'); new ResizeObserver(()=>document.documentElement.style.setProperty('--toph',top.offsetHeight+'px')).observe(top); }catch(_){}
+  document.addEventListener('toggle',e=>{ const d=e.target; if(!d.classList||!d.classList.contains('pop')||!d.open) return; const r=d.querySelector('summary').getBoundingClientRect(), b=d.querySelector('.pop-body');
+    b.style.top=(r.bottom+6)+'px'; b.style.left=Math.max(8,Math.min(innerWidth-200,r.right-190))+'px'; },true);
+  document.addEventListener('pointerdown',e=>{ document.querySelectorAll('details.pop[open]').forEach(d=>{ if(!d.contains(e.target)) d.open=false; }); },true);
   if(store.ghPending) gh.start();
 })();
 </script>
