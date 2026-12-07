@@ -690,7 +690,7 @@ document.addEventListener('wheel',e=>{ if(e.ctrlKey&&!e.target.closest(ZOOM_OK))
 document.addEventListener('keydown',e=>{ if((e.ctrlKey||e.metaKey)&&['+','=','-','0'].includes(e.key)) e.preventDefault(); });
 document.addEventListener('touchmove',e=>{ if(e.touches&&e.touches.length>1&&!e.target.closest(ZOOM_OK)) e.preventDefault(); },{passive:false});
 /* ---------- Constants ---------- */
-const APP_VERSION='2026-12-07.35';
+const APP_VERSION='2026-12-07.36';
 const SECTORS=[
   {key:'walls',label:'Plastering & wall works',color:'#a47a45'},
   {key:'electrical',label:'Electrical',color:'#d29500'},
@@ -1063,7 +1063,7 @@ function buildRender(){
       const m=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({map:tex,roughness:k==='wood'?.7:.5})); m.receiveShadow=true; m.userData.room=r.id; scene.add(m); floors.push(m); }
     // openings on this level, in plan coordinates
     const ops=[]; for(const r of rs) for(const op of (r.openings||[])){ const q=openingGeom(r,op); if(q) ops.push({...q,type:op.type}); }
-    for(const {room:r,e,band} of wallBands(lv)){ if(e.w<=0.005) continue; const mats=[plaster,e.inner?plaster:stone,e.inner?plaster:cap];
+    for(const {room:r,e,band} of wallBands(lv)){ if(e.w<=0.005) continue; if(e.timber&&e.nb&&r.id>e.nb) continue; const WH0=WH; { const WH=e.timber?Math.min(e.h,WH0):WH0; const woodR=new THREE.MeshStandardMaterial({color:'#8a5a34',roughness:.6}); const mats=e.timber?[woodR,woodR,woodR]:[plaster,e.inner?plaster:stone,e.inner?plaster:cap];
       const cuts=[]; for(const o of ops){ const dist=p=>Math.abs((p[0]-e.a[0])*e.n[0]+(p[1]-e.a[1])*e.n[1]); if(dist(o.p0)>e.t+.06||dist(o.p1)>e.t+.06) continue;
         const s=p=>(p[0]-e.a[0])*e.d[0]+(p[1]-e.a[1])*e.d[1]; let s0=Math.min(s(o.p0),s(o.p1)), s1=Math.max(s(o.p0),s(o.p1)); if(s1<0||s0>e.L) continue; cuts.push({s0:Math.max(0,s0),s1:Math.min(e.L,s1),type:o.type}); }
       cuts.sort((x,y)=>x.s0-y.s0);
@@ -1072,7 +1072,7 @@ function buildRender(){
       let s=0; for(const c of cuts){ piece(s,c.s0,0,WH); const head=2.1, sill=c.type==='window'?.9:0; if(WH>head) piece(c.s0,c.s1,head,WH); if(sill>0) piece(c.s0,c.s1,0,Math.min(sill,WH));
         if(c.type==='window'&&!e.inner&&WH>sill){ const [i0,o0]=at(c.s0),[i1,o1]=at(c.s1); const m0=[(i0[0]+o0[0])/2,(i0[1]+o0[1])/2], m1=[(i1[0]+o1[0])/2,(i1[1]+o1[1])/2]; const gl=new THREE.Mesh(prismGeo([m0,m1,[m1[0]-e.n[0]*.01,m1[1]-e.n[1]*.01],[m0[0]-e.n[0]*.01,m0[1]-e.n[1]*.01]],base+sill,base+Math.min(head,WH)),glass); scene.add(gl); }
         s=Math.max(s,c.s1); }
-      piece(s,e.L,0,WH); }
+      piece(s,e.L,0,WH); } }
     // furniture
     if(UI.furn3d!==false) for(const f of furnList().filter(f=>rs.some(r=>r.id===f.roomId))){ const k=FK[f.kind]||{}; const w=f.w/1000, d=f.d/1000, h=Math.max(.02,f.h/1000), el=(+f.elev||0)/1000;
       const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),new THREE.MeshStandardMaterial({color:RFURN[k.cat]||'#c8b8a0',roughness:.75})); m.position.set(f.x,base+.06+el+h/2,f.y); m.rotation.y=-(+f.rot||0)*Math.PI/180; m.castShadow=true; m.receiveShadow=true; scene.add(m); }
@@ -1227,41 +1227,45 @@ function buildWalk(){
     if(!isWell(r)){ const m=new THREE.Mesh(geo,mat({map:tex,roughness:k==='wood'?.55:.35})); m.receiveShadow=true; m.userData.room=r.id; scene.add(m); floors.push(m); }
     if(walk&&!r.outdoor&&!wellAbove(r)){ const cg=new THREE.ShapeGeometry(sh); cg.rotateX(Math.PI/2); cg.translate(0,H,0); const cm=new THREE.Mesh(cg,ceil); scene.add(cm); } }
   // openings
-  const ops=[]; for(const r of rs) for(const op of (r.openings||[])){ const q=openingGeom(r,op); if(q) ops.push({...q,type:op.type,room:r.id}); }
+  const ops=[]; for(const r of rs) for(const op of (r.openings||[])){ const q=openingGeom(r,op); if(q){ const tw=(wallBands(lv).find(x=>x.room.id===r.id&&x.e.k===op.wall)||{e:{}}).e; ops.push({...q,type:op.type,room:r.id,wood:!!tw.timber,h:q.h||(tw.timber?tw.h-.04:null)}); } }
   // feature wall: per living/bedroom, the longest wall without openings (or the one behind a TV)
   const featureKey={}; for(const r of rs){ const n=(r.name||'').toLowerCase(); if(r.outdoor||!/living|sitting|lounge|bed|dining|study|office|nook/.test(n)) continue;
     const tv=furnList().find(f=>f.roomId===r.id&&/tv/.test(f.kind)); const es=roomEdges(r);
     let best=null; for(const e of es){ const busy=ops.some(o=>{ const s=p=>Math.abs((p[0]-e.a[0])*e.n[0]+(p[1]-e.a[1])*e.n[1]); return s(o.p0)<.4&&s(o.p1)<.4; }); const near=tv?Math.abs((tv.x-e.a[0])*e.n[0]+(tv.y-e.a[1])*e.n[1]):9; const score=(tv?-near*10:0)+e.L-(busy?5:0); if(!best||score>best.s) best={k:e.k,s:score}; }
     if(best) featureKey[r.id]=best.k; }
   const winList=[];
-  const railMat=mat({color:'#1c1c1c',roughness:.4,metalness:.5});
+  const railMat=mat({color:'#1c1c1c',roughness:.4,metalness:.5}), doorWoodW=mat({color:'#8a5a34',roughness:.6});
   for(const {room:r,e,band} of wallBands(lv)){ if(e.kind!=='wall'){ if(e.kind==='railing'&&(!e.nb||r.id<e.nb)){ const off=e.centered?0:e.w; const A=[e.a[0]-e.n[0]*off,e.a[1]-e.n[1]*off], ang=-Math.atan2(e.d[1],e.d[0]);
         for(const [g0,g1] of railSegs(lv,e)){ const Lg=g1-g0, mid=(g0+g1)/2;
         const top=new THREE.Mesh(new THREE.BoxGeometry(Lg,.05,.06),railMat); top.position.set(A[0]+e.d[0]*mid,.06+.95,A[1]+e.d[1]*mid); top.rotation.y=ang; scene.add(top);
         const n=Math.max(2,Math.round(Lg/.12)); for(let i=0;i<=n;i++){ const s0=g0+.03+(Lg-.06)*i/n; const post=new THREE.Mesh(new THREE.CylinderGeometry(.01,.01,.92,6),railMat); post.position.set(A[0]+e.d[0]*s0,.06+.47,A[1]+e.d[1]*s0); scene.add(post); }
         const base=new THREE.Mesh(new THREE.BoxGeometry(Lg,.06,Math.max(.06,e.t*.6)),mat({color:'#e6dcc6'})); base.position.set(A[0]+e.d[0]*mid,.09,A[1]+e.d[1]*mid); base.rotation.y=ang; scene.add(base); } } continue; }
-    if(e.w<=.005) continue; const wf=(r.finish&&r.finish.wall)||'auto'; const base=wf==='limestone'?limestone:plaster; const inner=wf==='auto'&&featureKey[r.id]===e.k?feature:base; const mats=[inner,e.inner?base:stone,e.inner?base:stone];
+    if(e.w<=.005) continue; if(e.timber&&e.nb&&r.id>e.nb) continue; const WHe=e.timber?Math.min(e.h,WH):WH; const wf=(r.finish&&r.finish.wall)||'auto'; const base=wf==='limestone'?limestone:plaster; const inner=wf==='auto'&&featureKey[r.id]===e.k?feature:base; const mats=e.timber?[doorWoodW,doorWoodW,doorWoodW]:[inner,e.inner?base:stone,e.inner?base:stone];
     const cuts=[]; for(const o of ops){ const dist=p=>Math.abs((p[0]-e.a[0])*e.n[0]+(p[1]-e.a[1])*e.n[1]); if(dist(o.p0)>e.t+.06||dist(o.p1)>e.t+.06) continue;
       const s=p=>(p[0]-e.a[0])*e.d[0]+(p[1]-e.a[1])*e.d[1]; let s0=Math.min(s(o.p0),s(o.p1)), s1=Math.max(s(o.p0),s(o.p1)); if(s1<0||s0>e.L) continue; cuts.push({s0:Math.max(0,s0),s1:Math.min(e.L,s1),type:o.type}); }
     cuts.sort((x,y)=>x.s0-y.s0);
     const at=s=>{ const f=s/e.L; return [[e.a[0]+e.d[0]*s,e.a[1]+e.d[1]*s],[band[3][0]+(band[2][0]-band[3][0])*f,band[3][1]+(band[2][1]-band[3][1])*f]]; };
     const piece=(s0,s1,z0,z1)=>{ if(s1-s0<.005||z1-z0<.005) return; const [i0,o0]=at(s0), [i1,o1]=at(s1); const m=new THREE.Mesh(prismGeo([i0,i1,o1,o0],z0,z1),mats); m.castShadow=true; m.receiveShadow=true; scene.add(m); };
-    let s=0; for(const c of cuts){ piece(s,c.s0,0,WH); const head=Math.min(2.1,H-.15), sill=c.type==='window'?.9:0; if(WH>head) piece(c.s0,c.s1,head,WH); if(sill>0) piece(c.s0,c.s1,0,Math.min(sill,WH));
+    let s=0; for(const c of cuts){ piece(s,c.s0,0,WHe); const head=e.timber?WHe:Math.min(2.1,H-.15), sill=c.type==='window'?.9:0; if(WHe>head) piece(c.s0,c.s1,head,WHe); if(sill>0) piece(c.s0,c.s1,0,Math.min(sill,WHe));
       if(c.type==='window'&&!e.inner&&WH>sill){ const [i0,o0]=at(c.s0),[i1,o1]=at(c.s1); const m0=[(i0[0]+o0[0])/2,(i0[1]+o0[1])/2], m1=[(i1[0]+o1[0])/2,(i1[1]+o1[1])/2]; scene.add(new THREE.Mesh(prismGeo([m0,m1,[m1[0]-e.n[0]*.02,m1[1]-e.n[1]*.02],[m0[0]-e.n[0]*.02,m0[1]-e.n[1]*.02]],sill,Math.min(head,WH)),glassW));
         // frame bars
         const fr=mat({color:'#f2f2f0',roughness:.4}); const mid=[(m0[0]+m1[0])/2,(m0[1]+m1[1])/2]; scene.add(new THREE.Mesh(prismGeo([[mid[0]-e.d[0]*.025,mid[1]-e.d[1]*.025],[mid[0]+e.d[0]*.025,mid[1]+e.d[1]*.025],[mid[0]+e.d[0]*.025+e.n[0]*.04,mid[1]+e.d[1]*.025+e.n[1]*.04],[mid[0]-e.d[0]*.025+e.n[0]*.04,mid[1]-e.d[1]*.025+e.n[1]*.04]],sill,Math.min(head,WH)),fr));
         if(walk) winList.push({e,i0,i1,sill,head}); }
       s=Math.max(s,c.s1); }
-    piece(s,e.L,0,WH);
+    piece(s,e.L,0,WHe);
     // skirting
-    if(walk&&!r.outdoor){ const k2=.012; const sk=mat({color:'#f6f5f2',roughness:.5}); let s2=0; const segs=[]; for(const c of cuts){ if(c.type!=='window') { segs.push([s2,c.s0]); s2=c.s1; } } segs.push([s2,e.L]);
+    if(walk&&!r.outdoor&&!e.timber){ const k2=.012; const sk=mat({color:'#f6f5f2',roughness:.5}); let s2=0; const segs=[]; for(const c of cuts){ if(c.type!=='window') { segs.push([s2,c.s0]); s2=c.s1; } } segs.push([s2,e.L]);
       for(const [a0,a1] of segs){ if(a1-a0<.05) continue; const p0=[e.a[0]+e.d[0]*a0,e.a[1]+e.d[1]*a0], p1=[e.a[0]+e.d[0]*a1,e.a[1]+e.d[1]*a1]; scene.add(new THREE.Mesh(prismGeo([p0,p1,[p1[0]+e.n[0]*k2,p1[1]+e.n[1]*k2],[p0[0]+e.n[0]*k2,p0[1]+e.n[1]*k2]],0,.09),sk)); } } }
   // curtains beside windows
   for(const w of winList){ const {e,i0,i1}=w; const L=Math.hypot(i1[0]-i0[0],i1[1]-i0[1]); for(const [p,dir] of [[i0,-1],[i1,1]]){ const cw=Math.min(.45,L*.35); const g=new THREE.PlaneGeometry(cw,H-.12); const m=new THREE.Mesh(g,curtain); const c=[p[0]+e.d[0]*dir*(cw/2-.12)+e.n[0]*.12,p[1]+e.d[1]*dir*(cw/2-.12)+e.n[1]*.12]; m.position.set(c[0],(H-.12)/2+.04,c[1]); m.rotation.y=-Math.atan2(e.d[1],e.d[0]); m.castShadow=true; scene.add(m); }
     const rod=new THREE.Mesh(new THREE.CylinderGeometry(.012,.012,L+.6,8),M.metal); rod.rotation.z=Math.PI/2; rod.rotation.y=-Math.atan2(e.d[1],e.d[0]); const mid=[(i0[0]+i1[0])/2+e.n[0]*.12,(i0[1]+i1[1])/2+e.n[1]*.12]; rod.position.set(mid[0],H-.08,mid[1]); scene.add(rod); }
   // doors: leaves
-  for(const o of ops.filter(o=>o.type==='door')){ const leaf=new THREE.Mesh(new THREE.BoxGeometry(o.w-.02,Math.min(2.05,H-.2),.04),mat({color:'#f0ece4',roughness:.5})); const hx=o.hinge, ang=Math.atan2(o.leaf[1]-o.hinge[1],o.leaf[0]-o.hinge[0]);
-    const mx=(o.hinge[0]+o.leaf[0])/2, mz=(o.hinge[1]+o.leaf[1])/2; leaf.position.set(mx,Math.min(2.05,H-.2)/2,mz); leaf.rotation.y=-ang; leaf.castShadow=true; scene.add(leaf); }
+  const doorWood=mat({color:'#8a5a34',roughness:.55});
+  // rooms with a low wooden ceiling used as storage on top (e.g. an antiporta)
+  for(const r of rs.filter(r=>+r.deck>0)){ const P=roomPoly(r); const g2=new THREE.ExtrudeGeometry(new THREE.Shape(P.map(p=>new THREE.Vector2(p[0],p[1]))),{depth:.04,bevelEnabled:false}); g2.rotateX(Math.PI/2); g2.translate(0,+r.deck+.04,0); const dk=new THREE.Mesh(g2,doorWood); dk.castShadow=true; dk.receiveShadow=true; scene.add(dk);
+    const [cx,cy]=polyCentroid(P); const bx=new THREE.Mesh(new THREE.BoxGeometry(.45,.3,.35),mat({color:'#c9a77a',roughness:.8})); bx.position.set(cx-.15,+r.deck+.19,cy); scene.add(bx); const bx2=bx.clone(); bx2.scale.set(.8,.8,.8); bx2.position.set(cx+.3,+r.deck+.16,cy+.05); scene.add(bx2); }
+  for(const o of ops.filter(o=>o.type==='door')) for(const lf of o.leaves){ const DH=Math.min(o.h||2.05,H-.2); const leaf=new THREE.Mesh(new THREE.BoxGeometry(lf.w-.02,DH,.04),o.wood?doorWood:mat({color:'#f0ece4',roughness:.5})); const ang=Math.atan2(lf.leaf[1]-lf.hinge[1],lf.leaf[0]-lf.hinge[0]);
+    const mx=(lf.hinge[0]+lf.leaf[0])/2, mz=(lf.hinge[1]+lf.leaf[1])/2; leaf.position.set(mx,DH/2,mz); leaf.rotation.y=-ang; leaf.castShadow=true; scene.add(leaf); }
   // stairwells: show the stairs coming up from the floor below, with the walls of the well
   const wellMat=mat({color:'#e6dcc6',roughness:.7});
   for(const r of rs.filter(isWell)){ const st=stairsBelow(r); if(!st.length) continue; const Hb=st[0].below+SLAB; const r0=st[0].z1;
@@ -1376,10 +1380,10 @@ function build3D(){
       const pr=progress(items({room:r.id}));
       let floor=r.outdoor?'var(--floor-out)':isWell(r)?'repeating-linear-gradient(45deg,rgba(0,0,0,.06) 0 6px,transparent 6px 12px)':'var(--floor)';
       if(UI.layer==='progress'&&pr.pct!=null) floor=pctColor(pr.pct,.8);
-      const H=(r.outdoor?1.0:(UI.full?(+(S.meta.heights||[])[lv]||2.7):1.1))*SCALE;
+      const H0=(r.outdoor?1.0:(UI.full?(+(S.meta.heights||[])[lv]||2.7):1.1))*SCALE, H=H0;
       let wh=''; const P0=[r.x,r.y], S_=SCALE; const loc=p=>[(p[0]-P0[0])*S_,(p[1]-P0[1])*S_];
       for(const {e,band} of bandsByLv[lv].filter(x=>x.room.id===r.id)){ if(e.kind!=='wall'){ if(e.kind==='railing'&&(!e.nb||r.id<e.nb)){ const [ax0,ay0]=[(e.a[0]-r.x)*SCALE,(e.a[1]-r.y)*SCALE], RH=.95*SCALE; wh+=`<div class="wl rail3" style="left:${ax0}px;top:${ay0-RH}px;width:${e.L*SCALE}px;height:${RH}px;transform:rotateZ(${Math.atan2(e.d[1],e.d[0])*180/Math.PI}deg) rotateX(-90deg)"></div>`; } continue; }
-        let bg='var(--wall)';
+        if(e.timber&&e.nb&&r.id>e.nb) continue; const H=e.timber?Math.min(H0,e.h*SCALE):H0; let bg=e.timber?'#9a6a40':'var(--wall)';
         if(UI.layer==='walls'){ const s=wallState((r.walls||{})[e.k]); if(s) bg=`color-mix(in srgb, ${s.color} 72%, transparent)`; }
         const [ax,ay]=loc(e.a), L=e.L*S_, ang=Math.atan2(e.d[1],e.d[0])*180/Math.PI, tw=Math.max(1,e.w*S_);
         const flip=(e.n[0]*-Math.sin(ang*Math.PI/180)+e.n[1]*Math.cos(ang*Math.PI/180))>0; // local +y points into the room
@@ -1932,14 +1936,20 @@ async function uploadImages(files,kind){
 
 /* ---------- Shared plan drawing (metres) ---------- */
 function wallSeg(r,k){ return edgeSeg(r,k); switch(k){ case 'front':return{p:[r.x,r.y],d:[1,0],n:[0,1],L:r.w}; case 'back':return{p:[r.x,r.y+r.d],d:[1,0],n:[0,-1],L:r.w}; case 'left':return{p:[r.x,r.y],d:[0,1],n:[1,0],L:r.d}; case 'right':return{p:[r.x+r.w,r.y],d:[0,1],n:[-1,0],L:r.d}; } return null; }
+let _wbC={k:'',m:null};
+function openT(r,k){ const key=roomList().map(x=>x.id+(x._u||'')+(x.y)+(x.x)+(x.w)+(x.d)).join('|'); if(_wbC.k!==key){ _wbC={k:key,m:new Map()}; }
+  let m=_wbC.m.get(r.level); if(!m){ m=new Map(); for(const {room,e} of wallBands(r.level)) m.set(room.id+'/'+e.k,e); _wbC.m.set(r.level,m); } const e=m.get(r.id+'/'+k); return e?(e.inner&&e.centered?e.t:e.inner?e.w*2:e.t):.2; }
 function openingGeom(r,o){
   const s=wallSeg(r,o.wall); if(!s||s.L<=0) return null;
   const off=Math.max(0,Math.min(s.L-.1,+o.offset||0)); const w=Math.max(.1,Math.min(s.L-off,+o.width||.8));
   const p0=[s.p[0]+s.d[0]*off,s.p[1]+s.d[1]*off], p1=[p0[0]+s.d[0]*w,p0[1]+s.d[1]*w];
-  const hinge=o.hinge==='end'?p1:p0, other=o.hinge==='end'?p0:p1; const leaf=[hinge[0]+s.n[0]*w,hinge[1]+s.n[1]*w];
-  const a1=Math.atan2(leaf[1]-hinge[1],leaf[0]-hinge[0]); let a2=Math.atan2(other[1]-hinge[1],other[0]-hinge[0]); let da=a2-a1; while(da>Math.PI) da-=2*Math.PI; while(da<-Math.PI) da+=2*Math.PI;
-  const arc=[]; for(let i=0;i<=12;i++){ const a=a1+da*i/12; arc.push([hinge[0]+Math.cos(a)*w,hinge[1]+Math.sin(a)*w]); }
-  return {p0,p1,hinge,leaf,arc,n:s.n,d:s.d,w};
+  // swing: 'in' opens into this room, 'out' opens through the wall into the space on the other side
+  const out=o.swing==='out'; const T=out?openT(r,o.wall):0; const nn=out?[-s.n[0],-s.n[1]]:s.n; const sh=p=>out?[p[0]-s.n[0]*T,p[1]-s.n[1]*T]:p;
+  const mk=(hinge,other,lw)=>{ const leaf=[hinge[0]+nn[0]*lw,hinge[1]+nn[1]*lw]; const a1=Math.atan2(leaf[1]-hinge[1],leaf[0]-hinge[0]); let a2=Math.atan2(other[1]-hinge[1],other[0]-hinge[0]); let da=a2-a1; while(da>Math.PI) da-=2*Math.PI; while(da<-Math.PI) da+=2*Math.PI;
+    const arc=[]; for(let i=0;i<=12;i++){ const a=a1+da*i/12; arc.push([hinge[0]+Math.cos(a)*lw,hinge[1]+Math.sin(a)*lw]); } return {hinge,leaf,arc,w:lw}; };
+  const P0=sh(p0), P1=sh(p1), M=[(P0[0]+P1[0])/2,(P0[1]+P1[1])/2];
+  const leaves=+o.leaves===2?[mk(P0,M,w/2),mk(P1,M,w/2)]:[o.hinge==='end'?mk(P1,P0,w):mk(P0,P1,w)];
+  return {p0,p1,hinge:leaves[0].hinge,leaf:leaves[0].leaf,arc:leaves[0].arc,leaves,n:s.n,d:s.d,w,h:+o.height||null};
 }
 /* ---------- Room shapes & wall thickness ---------- */
 const EDGE_KEYS=['front','right','back','left'];
@@ -1964,8 +1974,9 @@ function wallBands(lv){ const rs=roomList().filter(r=>r.level===lv); const D=wal
         const gap=(f.a[0]-e.a[0])*-e.n[0]+(f.a[1]-e.a[1])*-e.n[1]; if(gap<-.05||gap>Math.max(D.ext,.7)) continue;
         const s1=(f.a[0]-e.a[0])*e.d[0]+(f.a[1]-e.a[1])*e.d[1], s2=(f.b[0]-e.a[0])*e.d[0]+(f.b[1]-e.a[1])*e.d[1]; const ov=Math.min(Math.max(s1,s2),e.L)-Math.max(Math.min(s1,s2),0);
         if(ov>Math.min(.3,e.L*.5)&&(!nb||ov>nb.ov)) nb={id:o.id,gap:Math.max(0,gap),ov,k:f.k}; } }
-      const ovr=+((r.wt||{})[e.k]); const inner=!!nb&&!r.outdoor; const t=ovr>0?ovr:(inner?(nb.gap>.03?nb.gap:D.int):(r.outdoor?0.2:D.ext));
-      const centered=inner&&!(nb.gap>.03); const w=inner?(centered?t/2:nb.gap/2):t; const kind=(r.wtype||{})[e.k]||(nb&&(S.rooms[nb.id]?.wtype||{})[nb.k])||'wall'; return {...e,t,w,inner,centered,auto:!(ovr>0),nb:nb&&nb.id,nbk:nb&&nb.k,kind}; });
+      const ovr0=+((r.wt||{})[e.k]); const inner=!!nb&&!r.outdoor; let kind=(r.wtype||{})[e.k]||(nb&&(S.rooms[nb.id]?.wtype||{})[nb.k])||'wall'; const timber=kind==='timber'; if(timber) kind='wall';
+      const ovr=ovr0>0?ovr0:(timber?+((nb&&(S.rooms[nb.id]?.wt||{})[nb.k]))||.06:0); const t=ovr>0?ovr:(inner?(nb.gap>.03?nb.gap:D.int):(r.outdoor?0.2:D.ext));
+      const centered=inner&&(timber||!(nb.gap>.03)); const w=inner?(centered?t/2:nb.gap/2):t; const h=timber?(+((r.wh||{})[e.k])||+((nb&&(S.rooms[nb.id]?.wh||{})[nb.k]))||2.0):null; return {...e,t,w,inner,centered,auto:!(ovr0>0),nb:nb&&nb.id,nbk:nb&&nb.k,kind,timber,h}; });
     // mitred outer outline
     const n=ws.length, off=ws.map(e=>[e.a[0]-e.n[0]*e.w,e.a[1]-e.n[1]*e.w]);
     const corner=i=>{ const p=ws[(i-1+n)%n], q=ws[i]; const P1=[p.a[0]-p.n[0]*p.w,p.a[1]-p.n[1]*p.w], P2=[q.a[0]-q.n[0]*q.w,q.a[1]-q.n[1]*q.w];
@@ -1992,10 +2003,10 @@ function planG(lv,o={}){
     g+=`<text x="${st[0].x}" y="${st[0].y}" font-size=".16" font-weight="700" text-anchor="middle" dominant-baseline="middle" fill="var(--ink)" pointer-events="none">UP</text><circle cx="${L.x}" cy="${L.y}" r=".05" fill="var(--ink)" pointer-events="none"/>`; }
   const bands=wallBands(lv);
   for(const {room:r,e,band} of bands){ if(e.kind!=='wall'){ if(e.kind==='railing'&&(!e.nb||r.id<e.nb)){ const off=e.centered?0:e.w; const ax=e.a[0]-e.n[0]*off, ay=e.a[1]-e.n[1]*off; for(const [g0,g1] of railSegs(lv,e)) g+=`<line x1="${ax+e.d[0]*g0}" y1="${ay+e.d[1]*g0}" x2="${ax+e.d[0]*g1}" y2="${ay+e.d[1]*g1}" stroke="var(--ink)" stroke-width=".045" stroke-dasharray=".12 .07" pointer-events="none"/>`; } continue; } const ws=o.walls?wallState((r.walls||{})[e.k]):null;
-    g+=`<polygon points="${ptsAttr(band)}" fill="${ws?ws.color:(e.inner?'var(--wall-in, var(--wall-top))':'var(--wall-top)')}" stroke="${ws?ws.color:'var(--wall-top)'}" stroke-width=".01" pointer-events="none"/>`; }
+    g+=`<polygon points="${ptsAttr(band)}" fill="${ws?ws.color:e.timber?'#a8774a':(e.inner?'var(--wall-in, var(--wall-top))':'var(--wall-top)')}" stroke="${ws?ws.color:e.timber?'#7a5230':'var(--wall-top)'}" stroke-width=".01" pointer-events="none"/>`; }
   for(const r of rs){ for(const op of (r.openings||[])){ const q=openingGeom(r,op); if(!q) continue; const bw=(bands.find(x=>x.room.id===r.id&&x.e.k===op.wall)||{e:{w:.2,t:.2,inner:false}}).e; const back=bw.centered?bw.t/2+.01:(bw.inner?bw.t:bw.w)+.01, front=bw.centered?bw.t/2+.01:.01; const nx=q.n[0]*back, ny=q.n[1]*back;
       g+=`<polygon points="${ptsAttr([[q.p0[0]+q.n[0]*front,q.p0[1]+q.n[1]*front],[q.p1[0]+q.n[0]*front,q.p1[1]+q.n[1]*front],[q.p1[0]-q.n[0]*back,q.p1[1]-q.n[1]*back],[q.p0[0]-q.n[0]*back,q.p0[1]-q.n[1]*back]])}" fill="var(--panel)" pointer-events="none"/>`;
-      if(op.type==='door'){ g+=`<line x1="${q.hinge[0]}" y1="${q.hinge[1]}" x2="${q.leaf[0]}" y2="${q.leaf[1]}" stroke="var(--ink)" stroke-width=".035" pointer-events="none"/><polyline points="${q.arc.map(p=>p.join(',')).join(' ')}" fill="none" stroke="var(--muted)" stroke-width=".02" stroke-dasharray=".06 .04" pointer-events="none"/>`; }
+      if(op.type==='door') for(const lf of q.leaves){ g+=`<line x1="${lf.hinge[0]}" y1="${lf.hinge[1]}" x2="${lf.leaf[0]}" y2="${lf.leaf[1]}" stroke="var(--ink)" stroke-width=".035" pointer-events="none"/><polyline points="${lf.arc.map(p=>p.join(',')).join(' ')}" fill="none" stroke="var(--muted)" stroke-width=".02" stroke-dasharray=".06 .04" pointer-events="none"/>`; }
       else if(op.type==='window'){ for(const f of [-.07,0,.07]) g+=`<line x1="${q.p0[0]+q.n[0]*f}" y1="${q.p0[1]+q.n[1]*f}" x2="${q.p1[0]+q.n[0]*f}" y2="${q.p1[1]+q.n[1]*f}" stroke="var(--accent)" stroke-width=".025" pointer-events="none"/>`; }
       for(const p of [q.p0,q.p1]) g+=`<line x1="${p[0]+q.n[0]*front}" y1="${p[1]+q.n[1]*front}" x2="${p[0]-nx}" y2="${p[1]-ny}" stroke="var(--wall-top)" stroke-width=".04" pointer-events="none"/>`; } }
   if(o.labels!==false) for(const r of rs){ const fs=Math.max(.1,Math.min(.34,r.d/3,r.w*.9/(Math.max(4,r.name.length)*.55))); const p=o.fill==='progress'?progress(items({room:r.id})).pct:null; const [cx,cy]=polyCentroid(roomPoly(r));
@@ -2138,12 +2149,14 @@ function renderSetup(){
    <section><span class="step">STEP 3</span><h2>Shape, walls, doors & windows${sel?' · '+esc(sel.name):''}</h2>
      ${sel?shapeEditorHTML(sel):''}
      ${sel?`<h3 class="sub3">Doors & windows</h3><p class="muted" style="margin:0;font-size:12.5px">Offset is measured along the wall: from the left end for front and back walls, from the front end for left and right walls, and from the wall's first corner for extra walls.</p>
-     <table class="rtbl"><thead><tr><th>Wall</th><th>Type</th><th>Offset</th><th>Width</th><th>Hinge</th><th></th></tr></thead><tbody>
+     <table class="rtbl"><thead><tr><th>Wall</th><th>Type</th><th>Offset</th><th>Width</th><th>Door</th><th></th></tr></thead><tbody>
      ${(sel.openings||[]).map((o,i)=>`<tr><td><select class="inp" data-of="wall" data-oi="${i}" aria-label="Wall">${roomEdges(sel).map(e=>`<option value="${e.k}" ${o.wall===e.k?'selected':''}>${edgeLabel(e.k)} · ${e.L.toFixed(2)} m</option>`).join('')}</select></td>
        <td><select class="inp" data-of="type" data-oi="${i}" aria-label="Type">${OPEN_TYPES.map(t=>`<option value="${t.key}" ${o.type===t.key?'selected':''}>${t.label}</option>`).join('')}</select></td>
        <td><input class="inp" type="number" step="0.01" min="0" data-of="offset" data-oi="${i}" value="${o.offset}" aria-label="Offset"></td>
        <td><input class="inp" type="number" step="0.01" min="0.1" data-of="width" data-oi="${i}" value="${o.width}" aria-label="Width"></td>
-       <td>${o.type==='door'?`<select class="inp" data-of="hinge" data-oi="${i}" aria-label="Hinge side"><option value="start" ${o.hinge!=='end'?'selected':''}>Start</option><option value="end" ${o.hinge==='end'?'selected':''}>End</option></select>`:''}</td>
+       <td>${o.type==='door'?`<div style="display:grid;gap:4px"><select class="inp" data-of="leaves" data-oi="${i}" aria-label="Single or double door"><option value="1" ${+o.leaves!==2?'selected':''}>Single door</option><option value="2" ${+o.leaves===2?'selected':''}>Double (two leaves)</option></select>
+         ${+o.leaves===2?'':`<select class="inp" data-of="hinge" data-oi="${i}" aria-label="Hinge side"><option value="start" ${o.hinge!=='end'?'selected':''}>Hinge at start</option><option value="end" ${o.hinge==='end'?'selected':''}>Hinge at end</option></select>`}
+         <select class="inp" data-of="swing" data-oi="${i}" aria-label="Opens which way"><option value="in" ${o.swing!=='out'?'selected':''}>Opens into ${esc(sel.name)}</option><option value="out" ${o.swing==='out'?'selected':''}>Opens away from ${esc(sel.name)}</option></select></div>`:''}</td>
        <td><button class="btn small ghost" type="button" data-odel="${i}" aria-label="Remove">✕</button></td></tr>`).join('')}</tbody></table>
      <div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn small" type="button" data-oadd="door">+ Door</button><button class="btn small" type="button" data-oadd="window">+ Window</button><button class="btn small" type="button" data-oadd="opening">+ Opening</button></div>`
      :'<p class="muted" style="margin:0;font-size:12.5px">Choose a room with its Openings button, or click it on the plan.</p>'}
@@ -2203,13 +2216,14 @@ function shapeEditorHTML(r){ const P=roomPoly(r); const lv=r.level; const B=wall
    ${isPoly(r)?'<div><button class="btn small" type="button" id="mkRect">Make it a rectangle again</button></div>':''}
    <h3 class="sub3">Walls</h3><p class="muted" style="margin:0;font-size:12.5px">Leave thickness blank to use the default: outer ${D.ext} m, inner ${D.int} m (or the real gap to the next room).</p>
    <table class="rtbl"><thead><tr><th>Wall</th><th>Length</th><th>Type</th><th>Thickness (m)</th><th>Is a</th><th></th></tr></thead><tbody>
-   ${B.map((e,i)=>`<tr><td><b>${edgeLabel(e.k)}</b> <span class="muted" style="font-size:11px">${i+1}→${(i+1)%P.length+1}</span></td><td class="mono">${e.L.toFixed(2)} m</td><td>${e.inner?'Inner, shared':'Outer'}</td><td><input class="inp" type="number" step="0.01" min="0" data-wt="${e.k}" value="${e.auto?'':e.t}" placeholder="${(+e.t).toFixed(2)} auto" aria-label="${edgeLabel(e.k)} wall thickness"></td><td><select class="inp" data-wkind="${e.k}" data-wnb="${e.nb||''}" data-wnbk="${e.nbk||''}" aria-label="${edgeLabel(e.k)} type">${[['wall','Wall'],['railing','Railing / handrail'],['open','Open (no wall)']].map(([k,l])=>`<option value="${k}" ${e.kind===k?'selected':''}>${l}</option>`).join('')}</select></td><td><button class="btn small ghost" type="button" data-split="${i}" title="Add a corner in the middle of this wall">+ corner</button></td></tr>`).join('')}
+   ${B.map((e,i)=>`<tr><td><b>${edgeLabel(e.k)}</b> <span class="muted" style="font-size:11px">${i+1}→${(i+1)%P.length+1}</span></td><td class="mono">${e.L.toFixed(2)} m</td><td>${e.inner?'Inner, shared':'Outer'}</td><td><input class="inp" type="number" step="0.01" min="0" data-wt="${e.k}" value="${e.auto?'':e.t}" placeholder="${(+e.t).toFixed(2)} auto" aria-label="${edgeLabel(e.k)} wall thickness"></td><td><select class="inp" data-wkind="${e.k}" data-wnb="${e.nb||''}" data-wnbk="${e.nbk||''}" aria-label="${edgeLabel(e.k)} type">${[['wall','Wall'],['timber','Wooden screen (e.g. antiporta)'],['railing','Railing / handrail'],['open','Open (no wall)']].map(([k,l])=>`<option value="${k}" ${(e.timber?'timber':e.kind)===k?'selected':''}>${l}</option>`).join('')}</select>${e.timber?`<input class="inp" type="number" step="0.05" min="0.5" data-wh="${e.k}" value="${(r.wh||{})[e.k]||''}" placeholder="${e.h} m high" aria-label="${edgeLabel(e.k)} screen height" style="margin-top:4px">`:''}</td><td><button class="btn small ghost" type="button" data-split="${i}" title="Add a corner in the middle of this wall">+ corner</button></td></tr>`).join('')}
    </tbody></table>
    <h3 class="sub3">Merge with another room</h3>
    <p class="muted" style="margin:0;font-size:12.5px">Combines two rooms into one, keeping both sets of measurements, doors and windows on the outside walls, tasks, plan points and furniture.</p>
    <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><select class="inp" id="mergeWith" style="max-width:220px" aria-label="Room to merge with">${roomList().filter(o=>o.level===r.level&&o.id!==r.id).map(o=>`<option value="${o.id}" ${(UI.mergePick||{}).with===o.id?'selected':''}>${esc(o.name)}</option>`).join('')}</select>
      <input class="inp" id="mergeName" style="max-width:220px" value="${esc((UI.mergePick||{}).name||'')}" placeholder="Name, e.g. Hall & staircase" aria-label="Name of the merged room">
      <button class="btn small" type="button" id="mergeGo">${UI.mergeSure===r.id?'Tap again to merge':'Merge'}</button></div>
+   <h3 class="sub3">Storage on top</h3><label class="f" style="max-width:320px">Wooden ceiling with storage above, at height (m)<input data-deck="1" type="number" step="0.05" min="1.8" value="${r.deck||''}" placeholder="none (normal ceiling)"></label>
    <h3 class="sub3">Stairs</h3>${(()=>{ const sc=r.stairs||{}; const type=sc.type||(isStairRoom(r)?'curved':'none'); return `<div class="grid2"><label class="f">Staircase in this room<select data-stf="type"><option value="none" ${type==='none'?'selected':''}>None</option><option value="straight" ${type==='straight'?'selected':''}>Straight flight</option><option value="curved" ${type==='curved'?'selected':''}>Curved (turns at the top)</option><option value="l" ${type==='l'?'selected':''}>L-shape (one turn)</option><option value="u" ${type==='u'?'selected':''}>U-shape (two turns)</option><option value="spiral" ${type==='spiral'?'selected':''}>Spiral (round a pole)</option><option value="well" ${type==='well'?'selected':''}>Open stairwell (stairs from the floor below)</option></select></label>
    ${type==='spiral'?`<label class="f">First step towards the<select data-stf="start">${[['R','Right'],['B','Back'],['L','Left'],['F','Front'],['FR','Front-right'],['FL','Front-left'],['BR','Back-right'],['BL','Back-left']].map(([k,l])=>`<option value="${k}" ${(sc.start||'FR')===k?'selected':''}>${l}</option>`).join('')}</select></label><label class="f">Winds<select data-stf="dir"><option value="-1" ${(+(sc.dir??-1))===-1?'selected':''}>Anticlockwise going up</option><option value="1" ${(+sc.dir)===1?'selected':''}>Clockwise going up</option></select></label><label class="f">Turns from bottom to top<input data-stf="turns" type="number" step="0.25" min="0.25" value="${sc.turns||''}" placeholder="auto"></label><label class="f">Diameter (m)<input data-stf="width" type="number" step="0.05" min="0.9" value="${sc.width||''}" placeholder="${Math.min(r.w,r.d).toFixed(2)}"></label>`:''}
    ${type==='u'||type==='l'?`<label class="f">First step in the<select data-stf="start">${[['FR','Front-right corner'],['FL','Front-left corner'],['BR','Back-right corner'],['BL','Back-left corner']].map(([k,l])=>`<option value="${k}" ${(sc.start||'FR')===k?'selected':''}>${l}</option>`).join('')}</select></label>
@@ -2459,7 +2473,7 @@ async function buildPDF(discs,lvls){
     for(const r of rs) for(const op of (r.openings||[])){ const q=openingGeom(r,op); if(!q) continue; const bw=(BB.find(x=>x.room.id===r.id&&x.e.k===op.wall)||{e:{w:.2,t:.2}}).e; const back=bw.centered?bw.t/2+.01:(bw.inner?bw.t:bw.w)+.01, front=bw.centered?bw.t/2+.01:.01;
       poly([[q.p0[0]+q.n[0]*front,q.p0[1]+q.n[1]*front],[q.p1[0]+q.n[0]*front,q.p1[1]+q.n[1]*front],[q.p1[0]-q.n[0]*back,q.p1[1]-q.n[1]*back],[q.p0[0]-q.n[0]*back,q.p0[1]-q.n[1]*back]],{color:P.rgb(1,1,1)});
       const nx=q.n[0]*.17,ny=q.n[1]*.17; for(const p of [q.p0,q.p1]) L(X(p[0]-nx),Y(p[1]-ny),X(p[0]+nx),Y(p[1]+ny),.8,ink);
-      if(op.type==='door'){ L(X(q.hinge[0]),Y(q.hinge[1]),X(q.leaf[0]),Y(q.leaf[1]),1,ink); for(let i=0;i<q.arc.length-1;i++) L(X(q.arc[i][0]),Y(q.arc[i][1]),X(q.arc[i+1][0]),Y(q.arc[i+1][1]),.4,grey); }
+      if(op.type==='door'){ for(const lf of q.leaves){ L(X(lf.hinge[0]),Y(lf.hinge[1]),X(lf.leaf[0]),Y(lf.leaf[1]),1,ink); for(let i=0;i<lf.arc.length-1;i++) L(X(lf.arc[i][0]),Y(lf.arc[i][1]),X(lf.arc[i+1][0]),Y(lf.arc[i+1][1]),.4,grey); } }
       else if(op.type==='window'){ for(const f of [-.07,0,.07]) L(X(q.p0[0]+q.n[0]*f),Y(q.p0[1]+q.n[1]*f),X(q.p1[0]+q.n[0]*f),Y(q.p1[1]+q.n[1]*f),.5,ink); }
       if(disc==='arch'){ const mx=(q.p0[0]+q.p1[0])/2+q.n[0]*.35, my=(q.p0[1]+q.p1[1])/2+q.n[1]*.35; T(`${op.type==='door'?'D':op.type==='window'?'W':'O'} ${(+q.w).toFixed(2)}`,X(mx),Y(my)-2,{size:5.5,align:'center',color:grey}); } }
     if(disc==='arch'||disc==='elec'||disc==='plumb'){ for(const f of furnList().filter(f=>rs.some(r=>r.id===f.roomId))){ const a=(+f.rot||0)*Math.PI/180, hw=f.w/2000, hd=f.d/2000; const cs=Math.cos(a), sn=Math.sin(a); const c=[[-hw,-hd],[hw,-hd],[hw,hd],[-hw,hd]].map(([u,v])=>[f.x+u*cs-v*sn,f.y+u*sn+v*cs]);
@@ -2568,6 +2582,8 @@ function handleExtraChange(t){
   if(t.id==='suWE'){ saveMeta({wallExt:Math.max(0,Number(t.value)||0)}); return true; }
   if(t.id==='suWI'){ saveMeta({wallInt:Math.max(0,Number(t.value)||0)}); return true; }
   if(t.dataset.cx!=null||t.dataset.cy!=null){ const r=S.rooms[UI.setupSel]; if(!r) return true; const P=roomPoly(r); const i=+(t.dataset.cx??t.dataset.cy); const v=Number(t.value); if(isNaN(v)) return true; P[i][t.dataset.cx!=null?0:1]=v; setRoomPoly(r.id,P); return true; }
+  if(t.dataset.wh){ const r=clone(S.rooms[UI.setupSel]); r.wh={...(r.wh||{})}; if(t.value==='') delete r.wh[t.dataset.wh]; else r.wh[t.dataset.wh]=Number(t.value); saveRoom(r.id,r); return true; }
+  if(t.dataset.deck!=null&&t.matches('[data-deck]')){ const r=clone(S.rooms[UI.setupSel]); if(t.value==='') delete r.deck; else r.deck=Number(t.value); saveRoom(r.id,r); return true; }
   if(t.dataset.wkind){ const r=clone(S.rooms[UI.setupSel]); r.wtype={...(r.wtype||{})}; if(t.value==='wall') delete r.wtype[t.dataset.wkind]; else r.wtype[t.dataset.wkind]=t.value; saveRoom(r.id,r);
     if(t.dataset.wnb&&S.rooms[t.dataset.wnb]){ const o=clone(S.rooms[t.dataset.wnb]); o.wtype={...(o.wtype||{})}; if(t.value==='wall') delete o.wtype[t.dataset.wnbk]; else o.wtype[t.dataset.wnbk]=t.value; saveRoom(o.id,o); } return true; }
   if(t.dataset.stf){ const r=clone(S.rooms[UI.setupSel]); const k=t.dataset.stf; r.stairs={...(r.stairs||{}),[k]:t.type==='checkbox'?t.checked:['width','ax','ay','aw','ad','turns'].includes(k)?(t.value===''?'':Number(t.value)):k==='dir'?Number(t.value):t.value}; if(k==='start'&&r.stairs.type!=='spiral') r.stairs.dir={FR:-1,FL:1,BR:1,BL:-1}[t.value]; saveRoom(r.id,r); return true; }
@@ -2575,7 +2591,7 @@ function handleExtraChange(t){
   if(t.id==='suD'){ saveMeta({depth:Math.max(0,Number(t.value)||0)}); return true; }
   if(t.dataset.height!=null){ const h=[...(S.meta.heights||[2.9,2.9,2.4])]; h[Number(t.dataset.height)]=Math.max(1,Number(t.value)||2.7); saveMeta({heights:h}); return true; }
   if(t.dataset.rf){ const id=t.dataset.rid, f=t.dataset.rf; if(!S.rooms[id]) return true; let v=f==='outdoor'?t.checked:f==='name'?(t.value.trim()||'Room'):Number(t.value); if(f==='w'||f==='d') v=Math.max(.3,v||.3); if((f==='x'||f==='y')&&isNaN(v)) v=0; moveRoom(id,{[f]:v}); return true; }
-  if(t.dataset.of){ const r=clone(S.rooms[UI.setupSel]); const o=r.openings[Number(t.dataset.oi)]; const f=t.dataset.of; o[f]=(f==='offset'||f==='width')?Math.max(0,Number(t.value)||0):t.value; saveRoom(UI.setupSel,r); return true; }
+  if(t.dataset.of){ const r=clone(S.rooms[UI.setupSel]); const o=r.openings[Number(t.dataset.oi)]; const f=t.dataset.of; o[f]=(f==='offset'||f==='width')?Math.max(0,Number(t.value)||0):f==='leaves'?Number(t.value):t.value; saveRoom(UI.setupSel,r); return true; }
   if(t.id==='bkFile'){ const f=t.files[0]; if(!f) return true; f.text().then(txt=>{ let d; try{ d=JSON.parse(txt); }catch(_){ toast('That file is not valid JSON.'); return; }
       if(!d||d.app!=='house-hub'||typeof d.rooms!=='object'){ toast('That file is not a House hub backup.'); return; }
       const n=k=>Object.keys(d[k]||{}).length; UI.restore={name:f.name,data:d,when:d.exported?new Date(d.exported).toLocaleString('en-GB'):'unknown date',counts:`${n('rooms')} rooms, ${n('tasks')} tasks, ${n('points')} points, ${n('items')} items`,sure:false}; renderSetup(); }); t.value=''; return true; }
