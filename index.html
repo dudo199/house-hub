@@ -690,7 +690,7 @@ document.addEventListener('wheel',e=>{ if(e.ctrlKey&&!e.target.closest(ZOOM_OK))
 document.addEventListener('keydown',e=>{ if((e.ctrlKey||e.metaKey)&&['+','=','-','0'].includes(e.key)) e.preventDefault(); });
 document.addEventListener('touchmove',e=>{ if(e.touches&&e.touches.length>1&&!e.target.closest(ZOOM_OK)) e.preventDefault(); },{passive:false});
 /* ---------- Constants ---------- */
-const APP_VERSION='2026-12-07.38';
+const APP_VERSION='2026-12-07.39';
 const SECTORS=[
   {key:'walls',label:'Plastering & wall works',color:'#a47a45'},
   {key:'electrical',label:'Electrical',color:'#d29500'},
@@ -1234,7 +1234,7 @@ function buildWalk(){
     let best=null; for(const e of es){ const busy=ops.some(o=>{ const s=p=>Math.abs((p[0]-e.a[0])*e.n[0]+(p[1]-e.a[1])*e.n[1]); return s(o.p0)<.4&&s(o.p1)<.4; }); const near=tv?Math.abs((tv.x-e.a[0])*e.n[0]+(tv.y-e.a[1])*e.n[1]):9; const score=(tv?-near*10:0)+e.L-(busy?5:0); if(!best||score>best.s) best={k:e.k,s:score}; }
     if(best) featureKey[r.id]=best.k; }
   const winList=[];
-  const railMat=mat({color:'#1c1c1c',roughness:.4,metalness:.5}), doorWoodW=mat({color:'#ebe3d1',roughness:.6});
+  const railMat=mat({color:'#1c1c1c',roughness:.4,metalness:.5}), doorWoodW=mat({color:'#ebe3d1',roughness:.6}), revealFloor=mat({color:'#d8cdb8',roughness:.7});
   for(const {room:r,e,band} of wallBands(lv)){ if(e.kind!=='wall'){ if(e.kind==='railing'&&(!e.nb||r.id<e.nb)){ const off=e.centered?0:e.w; const A=[e.a[0]-e.n[0]*off,e.a[1]-e.n[1]*off], ang=-Math.atan2(e.d[1],e.d[0]);
         for(const [g0,g1] of railSegs(lv,e)){ const Lg=g1-g0, mid=(g0+g1)/2;
         const top=new THREE.Mesh(new THREE.BoxGeometry(Lg,.05,.06),railMat); top.position.set(A[0]+e.d[0]*mid,.06+.95,A[1]+e.d[1]*mid); top.rotation.y=ang; scene.add(top);
@@ -1242,12 +1242,13 @@ function buildWalk(){
         const base=new THREE.Mesh(new THREE.BoxGeometry(Lg,.06,Math.max(.06,e.t*.6)),mat({color:'#e6dcc6'})); base.position.set(A[0]+e.d[0]*mid,.09,A[1]+e.d[1]*mid); base.rotation.y=ang; scene.add(base); } } continue; }
     if(e.w<=.005&&!e.timber) continue; if(e.timber&&e.nb&&r.id>e.nb) continue; const WHe=e.timber?Math.min(e.h,WH):WH; const wf=(r.finish&&r.finish.wall)||'auto'; const base=wf==='limestone'?limestone:plaster; const inner=wf==='auto'&&featureKey[r.id]===e.k?feature:base; const mats=e.timber?[doorWoodW,doorWoodW,doorWoodW]:[inner,e.inner?base:stone,e.inner?base:stone];
     const cuts=[]; for(const o of ops){ const dist=p=>Math.abs((p[0]-e.a[0])*e.n[0]+(p[1]-e.a[1])*e.n[1]); if(dist(o.p0)>e.t+.06||dist(o.p1)>e.t+.06) continue;
-      const s=p=>(p[0]-e.a[0])*e.d[0]+(p[1]-e.a[1])*e.d[1]; let s0=Math.min(s(o.p0),s(o.p1)), s1=Math.max(s(o.p0),s(o.p1)); if(s1<0||s0>e.L) continue; cuts.push({s0:Math.max(0,s0),s1:Math.min(e.L,s1),type:o.type}); }
+      const s=p=>(p[0]-e.a[0])*e.d[0]+(p[1]-e.a[1])*e.d[1]; let s0=Math.min(s(o.p0),s(o.p1)), s1=Math.max(s(o.p0),s(o.p1)); if(s1<0||s0>e.L) continue; cuts.push({s0:Math.max(0,s0),s1:Math.min(e.L,s1),type:o.type,dep:o.dep||0}); }
     cuts.sort((x,y)=>x.s0-y.s0);
     const at=s=>{ const f=s/e.L; return [[e.a[0]+e.d[0]*s,e.a[1]+e.d[1]*s],[band[3][0]+(band[2][0]-band[3][0])*f,band[3][1]+(band[2][1]-band[3][1])*f]]; };
     const piece=(s0,s1,z0,z1)=>{ if(s1-s0<.005||z1-z0<.005) return; const [i0,o0]=at(s0), [i1,o1]=at(s1); const m=new THREE.Mesh(prismGeo([i0,i1,o1,o0],z0,z1),mats); m.castShadow=true; m.receiveShadow=true; scene.add(m); };
     let s=0; for(const c of cuts){ piece(s,c.s0,0,WHe); const head=e.timber?WHe:Math.min(2.1,H-.15), sill=c.type==='window'?.9:0; if(WHe>head) piece(c.s0,c.s1,head,WHe); if(sill>0) piece(c.s0,c.s1,0,Math.min(sill,WHe));
-      if(c.type==='window'&&!e.inner&&WH>sill){ const [i0,o0]=at(c.s0),[i1,o1]=at(c.s1); const m0=[(i0[0]+o0[0])/2,(i0[1]+o0[1])/2], m1=[(i1[0]+o1[0])/2,(i1[1]+o1[1])/2]; scene.add(new THREE.Mesh(prismGeo([m0,m1,[m1[0]-e.n[0]*.02,m1[1]-e.n[1]*.02],[m0[0]-e.n[0]*.02,m0[1]-e.n[1]*.02]],sill,Math.min(head,WH)),glassW));
+      if(c.type!=='window'&&!r.outdoor){ const [i0,o0]=at(c.s0),[i1,o1]=at(c.s1); const fl=new THREE.Mesh(prismGeo([i0,i1,o1,o0],0,.06),revealFloor); fl.receiveShadow=true; scene.add(fl); }
+      if(c.type==='window'&&!e.inner&&WH>sill){ const [i0,o0]=at(c.s0),[i1,o1]=at(c.s1); const fd=c.dep?Math.min(c.dep,e.w-.03):null; const m0=fd!=null?[i0[0]-e.n[0]*fd,i0[1]-e.n[1]*fd]:[(i0[0]+o0[0])/2,(i0[1]+o0[1])/2], m1=fd!=null?[i1[0]-e.n[0]*fd,i1[1]-e.n[1]*fd]:[(i1[0]+o1[0])/2,(i1[1]+o1[1])/2]; scene.add(new THREE.Mesh(prismGeo([m0,m1,[m1[0]-e.n[0]*.02,m1[1]-e.n[1]*.02],[m0[0]-e.n[0]*.02,m0[1]-e.n[1]*.02]],sill,Math.min(head,WH)),glassW));
         // frame bars
         const fr=mat({color:'#f2f2f0',roughness:.4}); const mid=[(m0[0]+m1[0])/2,(m0[1]+m1[1])/2]; scene.add(new THREE.Mesh(prismGeo([[mid[0]-e.d[0]*.025,mid[1]-e.d[1]*.025],[mid[0]+e.d[0]*.025,mid[1]+e.d[1]*.025],[mid[0]+e.d[0]*.025+e.n[0]*.04,mid[1]+e.d[1]*.025+e.n[1]*.04],[mid[0]-e.d[0]*.025+e.n[0]*.04,mid[1]-e.d[1]*.025+e.n[1]*.04]],sill,Math.min(head,WH)),fr));
         if(walk) winList.push({e,i0,i1,sill,head}); }
@@ -1951,12 +1952,12 @@ function openingGeom(r,o){
   const off=Math.max(0,Math.min(s.L-.1,+o.offset||0)); const w=Math.max(.1,Math.min(s.L-off,+o.width||.8));
   const p0=[s.p[0]+s.d[0]*off,s.p[1]+s.d[1]*off], p1=[p0[0]+s.d[0]*w,p0[1]+s.d[1]*w];
   // swing: 'in' opens into this room, 'out' opens through the wall into the space on the other side
-  const out=o.swing==='out'; const T=out?openT(r,o.wall):0; const nn=out?[-s.n[0],-s.n[1]]:s.n; const sh=p=>out?[p[0]-s.n[0]*T,p[1]-s.n[1]*T]:p;
+  const out=o.swing==='out'; const T=(out||o.pos==='outer'||o.pos==='middle')?openT(r,o.wall):0; const dep=o.pos==='outer'?Math.max(0,T-.05):o.pos==='middle'?T/2:o.pos==='inner'?0:(out?T:0); const nn=out?[-s.n[0],-s.n[1]]:s.n; const sh=p=>[p[0]-s.n[0]*dep,p[1]-s.n[1]*dep];
   const mk=(hinge,other,lw)=>{ const leaf=[hinge[0]+nn[0]*lw,hinge[1]+nn[1]*lw]; const a1=Math.atan2(leaf[1]-hinge[1],leaf[0]-hinge[0]); let a2=Math.atan2(other[1]-hinge[1],other[0]-hinge[0]); let da=a2-a1; while(da>Math.PI) da-=2*Math.PI; while(da<-Math.PI) da+=2*Math.PI;
     const arc=[]; for(let i=0;i<=12;i++){ const a=a1+da*i/12; arc.push([hinge[0]+Math.cos(a)*lw,hinge[1]+Math.sin(a)*lw]); } return {hinge,leaf,arc,w:lw}; };
   const P0=sh(p0), P1=sh(p1), M=[(P0[0]+P1[0])/2,(P0[1]+P1[1])/2];
   const leaves=+o.leaves===2?[mk(P0,M,w/2),mk(P1,M,w/2)]:[o.hinge==='end'?mk(P1,P0,w):mk(P0,P1,w)];
-  return {p0,p1,hinge:leaves[0].hinge,leaf:leaves[0].leaf,arc:leaves[0].arc,leaves,n:s.n,d:s.d,w,h:+o.height||null};
+  return {p0,p1,hinge:leaves[0].hinge,leaf:leaves[0].leaf,arc:leaves[0].arc,leaves,n:s.n,d:s.d,w,h:+o.height||null,dep:o.type==='door'?dep:(o.pos?dep:0)};
 }
 /* ---------- Room shapes & wall thickness ---------- */
 const EDGE_KEYS=['front','right','back','left'];
@@ -2014,7 +2015,7 @@ function planG(lv,o={}){
   for(const r of rs){ for(const op of (r.openings||[])){ const q=openingGeom(r,op); if(!q) continue; const bw=(bands.find(x=>x.room.id===r.id&&x.e.k===op.wall)||{e:{w:.2,t:.2,inner:false}}).e; const back=bw.centered?bw.t/2+.01:(bw.inner?bw.t:bw.w)+.01, front=bw.centered?bw.t/2+.01:.01; const nx=q.n[0]*back, ny=q.n[1]*back;
       g+=`<polygon points="${ptsAttr([[q.p0[0]+q.n[0]*front,q.p0[1]+q.n[1]*front],[q.p1[0]+q.n[0]*front,q.p1[1]+q.n[1]*front],[q.p1[0]-q.n[0]*back,q.p1[1]-q.n[1]*back],[q.p0[0]-q.n[0]*back,q.p0[1]-q.n[1]*back]])}" fill="var(--panel)" pointer-events="none"/>`;
       if(op.type==='door') for(const lf of q.leaves){ g+=`<line x1="${lf.hinge[0]}" y1="${lf.hinge[1]}" x2="${lf.leaf[0]}" y2="${lf.leaf[1]}" stroke="var(--ink)" stroke-width=".035" pointer-events="none"/><polyline points="${lf.arc.map(p=>p.join(',')).join(' ')}" fill="none" stroke="var(--muted)" stroke-width=".02" stroke-dasharray=".06 .04" pointer-events="none"/>`; }
-      else if(op.type==='window'){ for(const f of [-.07,0,.07]) g+=`<line x1="${q.p0[0]+q.n[0]*f}" y1="${q.p0[1]+q.n[1]*f}" x2="${q.p1[0]+q.n[0]*f}" y2="${q.p1[1]+q.n[1]*f}" stroke="var(--accent)" stroke-width=".025" pointer-events="none"/>`; }
+      else if(op.type==='window'){ for(const f0 of [-.07,0,.07]){ const f=f0-(q.dep?q.dep-.04:0); g+=`<line x1="${q.p0[0]+q.n[0]*f}" y1="${q.p0[1]+q.n[1]*f}" x2="${q.p1[0]+q.n[0]*f}" y2="${q.p1[1]+q.n[1]*f}" stroke="var(--accent)" stroke-width=".025" pointer-events="none"/>`; } }
       for(const p of [q.p0,q.p1]) g+=`<line x1="${p[0]+q.n[0]*front}" y1="${p[1]+q.n[1]*front}" x2="${p[0]-nx}" y2="${p[1]-ny}" stroke="var(--wall-top)" stroke-width=".04" pointer-events="none"/>`; } }
   if(o.labels!==false) for(const r of rs){ const fs=Math.max(.1,Math.min(.34,r.d/3,r.w*.9/(Math.max(4,r.name.length)*.55))); const p=o.fill==='progress'?progress(items({room:r.id})).pct:null; const [cx,cy]=polyCentroid(roomPoly(r));
     g+=`<text x="${cx}" y="${cy}" text-anchor="middle" dominant-baseline="middle" font-family="Bricolage Grotesque, Arial Narrow, sans-serif" font-weight="600" font-size="${fs}" fill="var(--ink)" pointer-events="none">${esc(r.name)}</text>`;
@@ -2164,7 +2165,8 @@ function renderSetup(){
        <td>${o.type==='door'?`<div style="display:grid;gap:4px"><select class="inp" data-of="leaves" data-oi="${i}" aria-label="Single or double door"><option value="1" ${+o.leaves!==2?'selected':''}>Single door</option><option value="2" ${+o.leaves===2?'selected':''}>Double (two leaves)</option></select>
          ${+o.leaves===2?'':`<select class="inp" data-of="hinge" data-oi="${i}" aria-label="Hinge side"><option value="start" ${o.hinge!=='end'?'selected':''}>Hinge at start</option><option value="end" ${o.hinge==='end'?'selected':''}>Hinge at end</option></select>`}
          <select class="inp" data-of="style" data-oi="${i}" aria-label="Door style"><option value="" ${!o.style?'selected':''}>Style: automatic</option><option value="solid" ${o.style==='solid'?'selected':''}>Solid door</option><option value="glazed" ${o.style==='glazed'?'selected':''}>Glass panels (old Maltese style)</option></select>
-         <select class="inp" data-of="swing" data-oi="${i}" aria-label="Opens which way"><option value="in" ${o.swing!=='out'?'selected':''}>Opens into ${esc(sel.name)}</option><option value="out" ${o.swing==='out'?'selected':''}>Opens away from ${esc(sel.name)}</option></select></div>`:''}</td>
+         <select class="inp" data-of="pos" data-oi="${i}" aria-label="Where it sits in the wall"><option value="" ${!o.pos?'selected':''}>In the wall: automatic</option><option value="inner" ${o.pos==='inner'?'selected':''}>Inside face of the wall</option><option value="middle" ${o.pos==='middle'?'selected':''}>Middle of the wall</option><option value="outer" ${o.pos==='outer'?'selected':''}>Outside face (recess inside)</option></select>
+         <select class="inp" data-of="swing" data-oi="${i}" aria-label="Opens which way"><option value="in" ${o.swing!=='out'?'selected':''}>Opens into ${esc(sel.name)}</option><option value="out" ${o.swing==='out'?'selected':''}>Opens away from ${esc(sel.name)}</option></select></div>`:o.type==='window'?`<select class="inp" data-of="pos" data-oi="${i}" aria-label="Where it sits in the wall"><option value="" ${!o.pos?'selected':''}>In the wall: middle</option><option value="inner" ${o.pos==='inner'?'selected':''}>Inside face of the wall</option><option value="outer" ${o.pos==='outer'?'selected':''}>Outside face (recess inside)</option></select>`:''}</td>
        <td><button class="btn small ghost" type="button" data-odel="${i}" aria-label="Remove">✕</button></td></tr>`).join('')}</tbody></table>
      <div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn small" type="button" data-oadd="door">+ Door</button><button class="btn small" type="button" data-oadd="window">+ Window</button><button class="btn small" type="button" data-oadd="opening">+ Opening</button></div>`
      :'<p class="muted" style="margin:0;font-size:12.5px">Choose a room with its Openings button, or click it on the plan.</p>'}
@@ -2485,7 +2487,7 @@ async function buildPDF(discs,lvls){
       poly([[q.p0[0]+q.n[0]*front,q.p0[1]+q.n[1]*front],[q.p1[0]+q.n[0]*front,q.p1[1]+q.n[1]*front],[q.p1[0]-q.n[0]*back,q.p1[1]-q.n[1]*back],[q.p0[0]-q.n[0]*back,q.p0[1]-q.n[1]*back]],{color:P.rgb(1,1,1)});
       const nx=q.n[0]*.17,ny=q.n[1]*.17; for(const p of [q.p0,q.p1]) L(X(p[0]-nx),Y(p[1]-ny),X(p[0]+nx),Y(p[1]+ny),.8,ink);
       if(op.type==='door'){ for(const lf of q.leaves){ L(X(lf.hinge[0]),Y(lf.hinge[1]),X(lf.leaf[0]),Y(lf.leaf[1]),1,ink); for(let i=0;i<lf.arc.length-1;i++) L(X(lf.arc[i][0]),Y(lf.arc[i][1]),X(lf.arc[i+1][0]),Y(lf.arc[i+1][1]),.4,grey); } }
-      else if(op.type==='window'){ for(const f of [-.07,0,.07]) L(X(q.p0[0]+q.n[0]*f),Y(q.p0[1]+q.n[1]*f),X(q.p1[0]+q.n[0]*f),Y(q.p1[1]+q.n[1]*f),.5,ink); }
+      else if(op.type==='window'){ for(const f0 of [-.07,0,.07]){ const f=f0-(q.dep?q.dep-.04:0); L(X(q.p0[0]+q.n[0]*f),Y(q.p0[1]+q.n[1]*f),X(q.p1[0]+q.n[0]*f),Y(q.p1[1]+q.n[1]*f),.5,ink); } }
       if(disc==='arch'){ const mx=(q.p0[0]+q.p1[0])/2+q.n[0]*.35, my=(q.p0[1]+q.p1[1])/2+q.n[1]*.35; T(`${op.type==='door'?'D':op.type==='window'?'W':'O'} ${(+q.w).toFixed(2)}`,X(mx),Y(my)-2,{size:5.5,align:'center',color:grey}); } }
     if(disc==='arch'||disc==='elec'||disc==='plumb'){ for(const f of furnList().filter(f=>rs.some(r=>r.id===f.roomId))){ const a=(+f.rot||0)*Math.PI/180, hw=f.w/2000, hd=f.d/2000; const cs=Math.cos(a), sn=Math.sin(a); const c=[[-hw,-hd],[hw,-hd],[hw,hd],[-hw,hd]].map(([u,v])=>[f.x+u*cs-v*sn,f.y+u*sn+v*cs]);
       for(let i=0;i<4;i++){ const p1=c[i], p2=c[(i+1)%4]; L(X(p1[0]),Y(p1[1]),X(p2[0]),Y(p2[1]),.5,grey,+f.elev>0?[2,2]:undefined); }
