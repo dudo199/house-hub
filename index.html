@@ -105,7 +105,10 @@ textarea{resize:vertical}
 .tsel{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--muted)}
 .tsel select{border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:4px 8px;font-size:12.5px;color:var(--ink)}
 .pop{position:relative}
-.pop>summary{list-style:none;cursor:pointer}
+.pop>summary{list-style:none;cursor:pointer;white-space:nowrap}
+.pop-h{font:600 10.5px var(--body);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-top:4px}
+#levelSeg .sh{display:none}
+@media (max-width:760px){ #levelSeg .sh{display:inline} }
 .pop>summary::-webkit-details-marker{display:none}
 .pop-body{position:fixed;z-index:20;background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.15);padding:8px 12px;display:flex;flex-direction:column;gap:6px;min-width:180px;font-size:13px}
 .pop-body label{display:flex;gap:8px;align-items:center;white-space:nowrap}
@@ -517,7 +520,9 @@ details.bgrp>summary i{font-style:normal;font-weight:500;font-size:12px}
   #newTaskBtn::before{content:"+";font-size:28px;line-height:1;font-weight:400}
   body[data-view="timeline"] #newTaskBtn,body[data-view="dump"] #newTaskBtn{display:none}
   .page{padding:12px}
-  .stage-tools{flex-wrap:nowrap;overflow-x:auto;padding:8px 10px;scrollbar-width:none}
+  .stage-tools{flex-wrap:nowrap;overflow:visible;padding:8px 10px;gap:6px;position:sticky;top:var(--toph,52px);z-index:26;justify-content:space-between}
+  .stage-tools .seg button{padding:6px 9px}
+  #levelSeg .lg{display:none}
   .stage-tools::-webkit-scrollbar{display:none}
   .seg{flex:none}
   #stage{height:56vh;min-height:320px}
@@ -626,7 +631,7 @@ document.addEventListener('wheel',e=>{ if(e.ctrlKey&&!e.target.closest(ZOOM_OK))
 document.addEventListener('keydown',e=>{ if((e.ctrlKey||e.metaKey)&&['+','=','-','0'].includes(e.key)) e.preventDefault(); });
 document.addEventListener('touchmove',e=>{ if(e.touches&&e.touches.length>1&&!e.target.closest(ZOOM_OK)) e.preventDefault(); },{passive:false});
 /* ---------- Constants ---------- */
-const APP_VERSION='2026-12-07.13';
+const APP_VERSION='2026-12-07.14';
 const SECTORS=[
   {key:'walls',label:'Plastering & wall works',color:'#a47a45'},
   {key:'electrical',label:'Electrical',color:'#d29500'},
@@ -868,8 +873,10 @@ function renderHouse(){
         <div class="stage-tools">
           <div class="seg" role="group" aria-label="View"><button type="button" id="dim3">3D</button><button type="button" id="dim2">2D</button></div>
           <div class="seg" id="levelSeg" role="group" aria-label="Level"></div>
-          <label class="tsel" for="layerSel"><span>Colour by</span><select id="layerSel"><option value="progress">Progress</option><option value="walls">Wall works</option><option value="electrical">Electrical</option><option value="plumbing">Plumbing</option></select></label>
-          <details class="pop" id="viewOpts"><summary class="btn small">View ▾</summary><div class="pop-body">
+          <details class="pop" id="viewOpts"><summary class="btn small"><span id="viewLbl">Progress</span> ▾</summary><div class="pop-body">
+            <b class="pop-h">Colour rooms by</b>
+            ${[['progress','Progress'],['walls','Wall works'],['electrical','Electrical'],['plumbing','Plumbing']].map(([k,l])=>`<label><input type="radio" name="layerR" value="${k}" data-layer-r> ${l}</label>`).join('')}
+            <b class="pop-h">Show</b>
             <label><input type="checkbox" id="furnTog"> Furniture</label>
             <label id="wallSeg"><input type="checkbox" id="wallFull"> Full-height walls</label>
             <label id="explodeRow"><input type="checkbox" id="explodeTog"> Expand levels</label>
@@ -883,8 +890,8 @@ function renderHouse(){
       <aside class="rail" id="rail"></aside></section>`;
     bindStage();
   }
-  $('#levelSeg').innerHTML=[['all','All'],[0,'Ground'],[1,'First'],[2,'Roof']].map(([k,l])=>`<button type="button" data-level="${k}" aria-pressed="${String(UI.level)===String(k)}">${l}</button>`).join('');
-  $('#layerSel').value=UI.layer; $('#wallFull').checked=!!UI.full; $('#explodeTog').checked=!!UI.explode; $('#explodeRow').style.display=UI.level==='all'?'':'none'; $('#furnTog').checked=UI.furn3d!==false; $('#dim3').setAttribute('aria-pressed',String(UI.dim==='3d')); $('#dim2').setAttribute('aria-pressed',String(UI.dim==='2d'));
+  $('#levelSeg').innerHTML=[['all','All','All'],[0,'Ground','Gnd'],[1,'First','1st'],[2,'Roof','Roof']].map(([k,l,sh])=>`<button type="button" data-level="${k}" aria-pressed="${String(UI.level)===String(k)}" aria-label="${l}"><span class="lg">${l}</span><span class="sh">${sh}</span></button>`).join('');
+  document.querySelectorAll('[data-layer-r]').forEach(i=>i.checked=i.value===UI.layer); $('#viewLbl').textContent={progress:'Progress',walls:'Wall works',electrical:'Electrical',plumbing:'Plumbing'}[UI.layer]||'View'; $('#wallFull').checked=!!UI.full; $('#explodeTog').checked=!!UI.explode; $('#explodeRow').style.display=UI.level==='all'?'':'none'; $('#furnTog').checked=UI.furn3d!==false; $('#dim3').setAttribute('aria-pressed',String(UI.dim==='3d')); $('#dim2').setAttribute('aria-pressed',String(UI.dim==='2d'));
   $('#wallSeg').style.display=UI.dim==='2d'?'none':''; $('#stage').classList.toggle('flat',UI.dim==='2d');
   const hint=$('#stage .hint'); if(hint) hint.textContent=UI.dim==='2d'?'Pinch or scroll to zoom · drag to move when zoomed · tap a room':(matchMedia('(pointer:coarse)').matches?'One finger turns · two fingers move · pinch zooms':'Drag to turn · right-drag or Shift-drag to move · scroll to zoom');
 
@@ -1437,7 +1444,7 @@ document.addEventListener('change',e=>{
   if(t.id==='troom'){ UI.tf.room=t.value; renderTasks(); return; }
   if(t.id==='tlTarget'){ saveMeta({target:t.value}); return; }
   if(t.id==='tlDays'){ saveMeta({daysPerWeek:Math.max(1,Math.min(7,Number(t.value)||3))}); return; }
-  if(t.id==='layerSel'){ UI.layer=t.value; renderHouse(); return; }
+  if(t.dataset.layerR!=null){ UI.layer=t.value; renderHouse(); const d=$('#viewOpts'); if(d) d.open=false; return; }
   if(t.id==='explodeTog'){ UI.explode=t.checked; UI.zoom=null; renderHouse(); return; }
   if(t.id==='wallFull'){ UI.full=t.checked; renderHouse(); return; }
   if(t.id==='furnTog'){ UI.furn3d=t.checked; renderHouse(); return; }
