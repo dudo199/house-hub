@@ -623,7 +623,7 @@ document.addEventListener('wheel',e=>{ if(e.ctrlKey&&!e.target.closest(ZOOM_OK))
 document.addEventListener('keydown',e=>{ if((e.ctrlKey||e.metaKey)&&['+','=','-','0'].includes(e.key)) e.preventDefault(); });
 document.addEventListener('touchmove',e=>{ if(e.touches&&e.touches.length>1&&!e.target.closest(ZOOM_OK)) e.preventDefault(); },{passive:false});
 /* ---------- Constants ---------- */
-const APP_VERSION='2026-12-07.11';
+const APP_VERSION='2026-12-07.12';
 const SECTORS=[
   {key:'walls',label:'Plastering & wall works',color:'#a47a45'},
   {key:'electrical',label:'Electrical',color:'#d29500'},
@@ -1318,10 +1318,23 @@ const bubble={el:null,on:null,
       const act=tgt=>{ this.tapAt=Date.now(); if(tgt&&tgt.closest&&tgt.closest('.bx')){ dismissBubble(); return; } const f=this.on; if(f){ this.hide(); f(); } };
       this.el.addEventListener('click',e=>{ if(Date.now()-(this.tapAt||0)<700) return; act(e.target); });
       let sw=null; const el=this.el;
-      el.addEventListener('pointerdown',e=>{ sw={x:e.clientX,y:e.clientY,dx:0,dy:0,id:e.pointerId,t:e.target}; el.style.transition='none'; });
-      el.addEventListener('pointermove',e=>{ if(!sw||e.pointerId!==sw.id) return; sw.dx=e.clientX-sw.x; sw.dy=e.clientY-sw.y; if(Math.abs(sw.dx)+Math.abs(sw.dy)>12){ try{el.setPointerCapture(sw.id);}catch(_){} } else return; el.style.transform=`translate(calc(-50% + ${sw.dx}px), ${sw.dy}px)`; el.style.opacity=String(Math.max(.2,1-(Math.abs(sw.dx)+Math.abs(sw.dy))/200)); });
-      const end=e=>{ if(!sw) return; const {dx,dy,t}=sw; sw=null; el.style.transition=''; if(e&&e.type==='pointerup'&&Math.abs(dx)+Math.abs(dy)<=12){ el.style.transform=''; el.style.opacity=''; act(t); return; } if(Math.abs(dx)>50||Math.abs(dy)>24){ this.swiped=true; const side=Math.abs(dx)>=Math.abs(dy); el.style.transform=`translate(calc(-50% + ${side?(dx>0?120:-120):0}vw), ${side?0:(dy>0?150:-300)}%)`; el.style.opacity='0'; setTimeout(()=>{ el.style.transform=''; el.style.opacity=''; dismissBubble(); },180); } else { this.tapAt=Date.now(); el.style.transform=''; el.style.opacity=''; } };
-      el.addEventListener('pointerup',end); el.addEventListener('pointercancel',end); }
+      const start=(x,y,t)=>{ sw={x,y,dx:0,dy:0,t}; el.style.transition='none'; };
+      const move=(x,y)=>{ if(!sw) return false; sw.dx=x-sw.x; sw.dy=y-sw.y; if(Math.abs(sw.dx)+Math.abs(sw.dy)<=16) return false; el.style.transform=`translate(calc(-50% + ${sw.dx}px), ${sw.dy}px)`; el.style.opacity=String(Math.max(.2,1-(Math.abs(sw.dx)+Math.abs(sw.dy))/200)); return true; };
+      const finish=(tap)=>{ if(!sw) return false; const {dx,dy,t}=sw; sw=null; el.style.transition='';
+        if(Math.abs(dx)+Math.abs(dy)<=16){ el.style.transform=''; el.style.opacity=''; if(tap) act(t); return !!tap; }
+        this.tapAt=Date.now();
+        if(Math.abs(dx)>40||Math.abs(dy)>20){ const side=Math.abs(dx)>=Math.abs(dy); el.style.transform=`translate(calc(-50% + ${side?(dx>0?120:-120):0}vw), ${side?0:(dy>0?150:-300)}%)`; el.style.opacity='0'; setTimeout(()=>{ el.style.transform=''; el.style.opacity=''; dismissBubble(); },180); }
+        else { el.style.transform=''; el.style.opacity=''; } return true; };
+      // touch (iPhone): native touch events, so Safari never turns the swipe into a scroll or a back gesture
+      el.addEventListener('touchstart',e=>{ const p=e.touches[0]; start(p.clientX,p.clientY,e.target); },{passive:true});
+      el.addEventListener('touchmove',e=>{ const p=e.touches[0]; if(sw) e.preventDefault(); move(p.clientX,p.clientY); },{passive:false});
+      el.addEventListener('touchend',e=>{ if(!sw) return; const p=e.changedTouches[0]; if(p){ sw.dx=p.clientX-sw.x; sw.dy=p.clientY-sw.y; } if(finish(true)) e.preventDefault(); },{passive:false});
+      el.addEventListener('touchcancel',()=>finish(false));
+      // mouse / pen
+      el.addEventListener('pointerdown',e=>{ if(e.pointerType==='touch') return; start(e.clientX,e.clientY,e.target); try{el.setPointerCapture(e.pointerId);}catch(_){} });
+      el.addEventListener('pointermove',e=>{ if(e.pointerType==='touch') return; move(e.clientX,e.clientY); });
+      el.addEventListener('pointerup',e=>{ if(e.pointerType==='touch') return; finish(true); });
+      el.addEventListener('pointercancel',e=>{ if(e.pointerType==='touch') return; finish(false); }); }
     clearTimeout(this.t); if(!sticky) this.t=setTimeout(()=>{ if(this.el.classList.contains('show')&&UI.armed!=='plansel') disarm(); },12000);
     this.on=onOpen; this.el.innerHTML=`${dot?`<span class="bd" style="background:${dot}"></span>`:''}<span class="bt"><b>${esc(title||'')}</b>${meta?`<span>${esc(meta)}</span>`:''}</span><span class="ba">${esc(action)} ›</span><button type="button" class="bx" aria-label="Close">×</button>`; this.el.classList.add('show'); },
   hide(){ if(this.el){ this.el.classList.remove('show'); this.el.style.transform=''; this.el.style.opacity=''; } this.on=null; clearTimeout(this.t); }
