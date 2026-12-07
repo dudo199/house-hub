@@ -552,7 +552,7 @@ document.addEventListener('wheel',e=>{ if(e.ctrlKey&&!e.target.closest(ZOOM_OK))
 document.addEventListener('keydown',e=>{ if((e.ctrlKey||e.metaKey)&&['+','=','-','0'].includes(e.key)) e.preventDefault(); });
 document.addEventListener('touchmove',e=>{ if(e.touches&&e.touches.length>1&&!e.target.closest(ZOOM_OK)) e.preventDefault(); },{passive:false});
 /* ---------- Constants ---------- */
-const APP_VERSION='2026-12-07.4';
+const APP_VERSION='2026-12-07.5';
 const SECTORS=[
   {key:'walls',label:'Plastering & wall works',color:'#a47a45'},
   {key:'electrical',label:'Electrical',color:'#d29500'},
@@ -1089,20 +1089,21 @@ function renderDump(){
    <div><h2 style="font-size:22px">Brain dump</h2><p class="muted" style="margin:4px 0 0;max-width:65ch">Type or say everything on your mind about the house, in any order. Claude splits it into tasks, sorts each into a trade and a room, and you check them before they're added.</p></div>
    <textarea id="dumpText" placeholder="e.g. Kitchen back wall needs the old plaster hacked off, then plaster. Need 4 double sockets in the kitchen and one for the fridge. Bedroom 2 needs painting, white ceiling. Order the shower screen for the main bathroom. Get a quote for the stair lighting strip…">${esc(UI.dump.text)}</textarea>
    <div class="dump-actions">
-     ${CAP.sample?`<button class="btn primary" type="button" id="dumpGo" ${UI.dump.busy?'disabled':''}>${UI.dump.busy?'Splitting into tasks…':'Turn into tasks'}</button>`:'<span class="muted">AI task splitting works on the published page.</span>'}
+     <button class="btn primary" type="button" id="dumpGo" ${UI.dump.busy?'disabled':''}>${UI.dump.busy?'Sorting…':'Sort into tasks & buys'}</button>${CAP.sample?'':'<span class="muted" style="font-size:12px">Quick sort (AI sorting works in Claude). Check each line before adding.</span>'}
      ${CAP.dictation?`<button class="btn mic" type="button" id="micBtn" aria-pressed="${UI.listening?'true':'false'}">${UI.listening?'■ Stop':'🎙 Speak'}</button><span class="muted" id="partial" style="font-size:12.5px"></span>`:''}
      ${UI.dump.text?'<button class="btn ghost" type="button" id="dumpClear">Clear</button>':''}
    </div>
    ${UI.dump.summary?`<div class="ai-out">${esc(UI.dump.summary)}</div>`:''}
-   ${rows?(rows.length?`<div class="tbl-wrap"><table class="prop-tbl"><thead><tr><th style="width:32px">Add</th><th>Task</th><th style="width:180px">Trade</th><th style="width:170px">Room</th><th style="width:120px">Status</th><th style="width:100px">Priority</th></tr></thead><tbody>
+   ${rows?(rows.length?`<div class="tbl-wrap"><table class="prop-tbl"><thead><tr><th style="width:32px">Add</th><th style="width:100px">Type</th><th>What</th><th style="width:180px">Trade / category</th><th style="width:170px">Room</th><th style="width:120px">Status</th><th style="width:100px">Priority</th></tr></thead><tbody>
      ${rows.map((r,i)=>`<tr><td><input type="checkbox" data-pr="${i}" data-f="inc" ${r.inc?'checked':''} aria-label="Include task ${i+1}"></td>
-       <td><input class="inp" type="text" data-pr="${i}" data-f="title" value="${esc(r.title)}" aria-label="Task title">${r.notes?`<div class="muted" style="font-size:12px;margin-top:3px">${esc(r.notes)}</div>`:''}</td>
-       <td><select class="inp" data-pr="${i}" data-f="sector" aria-label="Trade">${SECTORS.map(s=>`<option value="${s.key}" ${r.sector===s.key?'selected':''}>${esc(s.label)}</option>`).join('')}</select></td>
+       <td><select class="inp" data-pr="${i}" data-f="kind" aria-label="Type"><option value="task" ${r.kind!=='buy'?'selected':''}>Task</option><option value="buy" ${r.kind==='buy'?'selected':''}>To buy</option></select></td>
+        <td><input class="inp" type="text" data-pr="${i}" data-f="title" value="${esc(r.title)}" aria-label="Task title">${r.notes?`<div class="muted" style="font-size:12px;margin-top:3px">${esc(r.notes)}</div>`:''}</td>
+       <td>${r.kind==='buy'?`<select class="inp" data-pr="${i}" data-f="category" aria-label="Budget category">${CATS.map(c=>`<option value="${c.key}" ${r.category===c.key?'selected':''}>${esc(c.label)}</option>`).join('')}</select>`:`<select class="inp" data-pr="${i}" data-f="sector" aria-label="Trade">${SECTORS.map(s=>`<option value="${s.key}" ${r.sector===s.key?'selected':''}>${esc(s.label)}</option>`).join('')}</select>`}</td>
        <td><select class="inp" data-pr="${i}" data-f="roomId" aria-label="Room"><option value="">No room</option>${rs.map(x=>`<option value="${x.id}" ${r.roomId===x.id?'selected':''}>${esc(x.name)}</option>`).join('')}</select></td>
-       <td><select class="inp" data-pr="${i}" data-f="status" aria-label="Status">${STATUSES.map(s=>`<option value="${s.key}" ${r.status===s.key?'selected':''}>${s.label}</option>`).join('')}</select></td>
-       <td><select class="inp" data-pr="${i}" data-f="priority" aria-label="Priority">${['high','normal','low'].map(p=>`<option value="${p}" ${r.priority===p?'selected':''}>${p[0].toUpperCase()+p.slice(1)}</option>`).join('')}</select></td></tr>`).join('')}
+       ${r.kind==='buy'?'<td colspan="2" class="muted" style="font-size:12px">Goes to Budget as an idea</td>':`<td><select class="inp" data-pr="${i}" data-f="status" aria-label="Status">${STATUSES.map(s=>`<option value="${s.key}" ${r.status===s.key?'selected':''}>${s.label}</option>`).join('')}</select></td>
+       <td><select class="inp" data-pr="${i}" data-f="priority" aria-label="Priority">${['high','normal','low'].map(p=>`<option value="${p}" ${r.priority===p?'selected':''}>${p[0].toUpperCase()+p.slice(1)}</option>`).join('')}</select></td>`}</tr>`).join('')}
      </tbody></table></div>
-     <div class="dump-actions"><button class="btn primary" type="button" id="dumpAdd">Add ${rows.filter(r=>r.inc).length} tasks</button><button class="btn" type="button" id="dumpDiscard">Discard</button></div>`:'<div class="empty">No tasks found in that text.</div>'):''}
+     <div class="dump-actions"><button class="btn primary" type="button" id="dumpAdd">${dumpAddLabel(rows)}</button><button class="btn" type="button" id="dumpDiscard">Discard</button></div>`:'<div class="empty">Nothing found in that text.</div>'):''}
   </div>`;
 }
 
@@ -1136,8 +1137,29 @@ function aiErr(e){ if(e&&e.code==='not_granted'){CAP.sample=null; return 'AI acc
 function houseContext(){
   return `Rooms (id | name | level):\n${roomList().map(r=>`${r.id} | ${r.name} | ${LEVELS[r.level]}${r.outdoor?' (outdoor)':''}`).join('\n')}\n\nTrades (key: label): ${SECTORS.map(s=>s.key+': '+s.label).join('; ')}`;
 }
+function dumpAddLabel(rows){ const r=rows.filter(x=>x.inc); const b=r.filter(x=>x.kind==='buy').length, t=r.length-b; return 'Add '+([t?`${t} task${t>1?'s':''}`:'',b?`${b} to buy`:''].filter(Boolean).join(' + ')||'nothing'); }
+const DUMP_SEC=[['electrical',/socket|switch|wiring|wire|cable|consumer unit|breaker|rcd|mcb|data point|a\/c|air ?con|heater|fan/],['lighting',/light|lamp|led|bulb|pendant|spot|strip/],['plumbing',/toilet|flush|tap|sink|shower|pipe|drain|leak|boiler|water heater|cistern|basin|bidet/],['painting',/paint|primer|emulsion|varnish/],['walls',/plaster|render|shave|skim|soffit|tile|tiling|grout|crack|wall|ceiling|gypsum/],['furniture',/kitchen|cupboard|wardrobe|bed|sofa|table|chair|fridge|dishwasher|washing|dryer|oven|hob|shelf|shelves|mirror|mat|curtain|blind|door|lock|handle/]];
+const DUMP_CAT=[['appliances',/fridge|dishwasher|washing|dryer|oven|hob|hood|microwave|appliance/],['lighting',/light|lamp|bulb|pendant|spot|led strip/],['electrical',/socket|switch|cable|wire|breaker|heater|fan|extractor/],['plumbing',/toilet|tap|sink|shower|basin|cistern|pipe|mixer|towel rail/],['paint',/paint|primer|varnish|brush|roller/],['tiles',/tile|grout|flooring|skirting/],['materials',/plaster|gypsum|cement|sand|screw|plug|adhesive|silicone|lock|hinge|handle|mortise|mortice|door/],['kitchen',/worktop|cabinet|kitchen unit/],['furniture',/sofa|bed|table|chair|wardrobe|shelf|mirror|mat|rug|curtain|blind|towel|basket/]];
+function quickDump(text){
+  const rs=roomList(); const rows=[]; const low=s=>s.toLowerCase();
+  const findRoom=s=>{ const l=low(s); let best=''; for(const r of rs){ const n=low(r.name); if(l.includes(n)) return r.id; const words=n.split(/[^a-z]+/).filter(w=>w.length>3&&!['room','main','floor','downstairs','upstairs'].includes(w)); if(!best&&words.some(w=>new RegExp('\\b'+w).test(l))) best=r.id; } return best; };
+  const pick=(map,s,def)=>{ for(const [k,re] of map) if(re.test(low(s))) return k; return def; };
+  const clean=s=>s.replace(/^\s*(and|also|then|plus|&)\s+/i,'').replace(/^\s*(a|an|the|some|new)\s+/i,'').replace(/[\s.;:!]+$/,'').trim();
+  text=text.replace(/\b(which are|which is|such as|including|namely|the following|are|is)\s*[:\-]?\s*\n+\s*/gi,'$1 ').replace(/:\s*\n+\s*/g,': ').replace(/,\s*\n+\s*/g,', ');
+  for(const sent of text.split(/\n+|(?<=[.!?;])\s+/)){ if(!sent.trim()) continue;
+    const buy=/\b(buy|get|order|purchase|pick up|shopping)\b/i.test(sent);
+    const room=findRoom(sent);
+    let list=sent; const m=sent.match(/(?:which are|which is|such as|like|:|including|namely|the following)\s+(.+)$/i);
+    if(m) list=m[1];
+    else if(buy) list=sent.replace(/^.*?\b(buy|get|order|purchase|pick up)\b\s*/i,'').replace(/^(some\s+)?(things|stuff|items)\s+(for|in)\s+the\s+[a-z ]+?(?=$|,)/i,'');
+    let parts=(m||buy)?list.split(/,|\s+and\s+|\s*&\s*|\s*\+\s*/).map(clean).filter(x=>x.length>1):[clean(sent)];
+    if(!parts.length) parts=[clean(sent)];
+    for(const pt of parts){ const name=pt.charAt(0).toUpperCase()+pt.slice(1);
+      rows.push({inc:true,kind:buy?'buy':'task',title:name.slice(0,140),category:pick(DUMP_CAT,pt,'other'),roomId:findRoom(pt)||room,qty:1,sector:pick(DUMP_SEC,buy?pt:sent,'walls'),status:!buy&&/\b(done|finished|installed|already)\b/i.test(sent)?'done':'todo',priority:/\b(urgent|asap|broken|leak|danger)\b/i.test(sent)?'high':'normal',estDays:1,notes:''}); } }
+  return rows; }
 async function runDump(){
   const text=($('#dumpText')?.value||'').trim(); UI.dump.text=text; if(!text){toast('Write or say something first.');return;}
+  if(!CAP.sample){ const out=quickDump(text); UI.dump.rows=out; UI.dump.summary=out.length?`Found ${out.length} line${out.length>1?'s':''}. Check the type, room and category, then add.`:''; render(); return; }
   UI.dump.busy=true; renderDump();
   const existing=taskList().filter(t=>t.status!=='done').map(t=>'- '+t.title+(t.roomId?' ('+roomName(t.roomId)+')':'')).join('\n')||'(none)';
   const prompt=`You help a homeowner in Malta finish renovating an old 3-level townhouse (ground floor, first floor, roof). Turn their brain dump into concrete tasks.
@@ -1157,14 +1179,17 @@ Rules:
 - estDays: your estimate of working days (number, can be 0.5).
 - notes: optional, under 120 characters, only details from the text worth keeping (sizes, quantities, colours, who to call).
 
-Return only JSON: {"tasks":[{"title":"","sector":"","roomId":"","status":"","priority":"","estDays":1,"notes":""}],"summary":"one short sentence on what you found"}
+- Things they need to BUY or GET (products, fittings, materials, accessories) go in "buys", not tasks. Fitting or installing something is a task. category is one of: ${CATS.map(c=>c.key).join(', ')}.
+
+Return only JSON: {"tasks":[{"title":"","sector":"","roomId":"","status":"","priority":"","estDays":1,"notes":""}],"buys":[{"name":"","category":"","roomId":"","qty":1,"notes":""}],"summary":"one short sentence on what you found"}
 
 Brain dump:
 """${text}"""`;
   try{
     const out=await CAP.sample.json(prompt,{modelTier:'default'});
     const list=Array.isArray(out?.tasks)?out.tasks:[];
-    UI.dump.rows=list.filter(t=>t&&t.title).map(t=>({inc:true,title:String(t.title).slice(0,140),sector:SEC[t.sector]?t.sector:'walls',roomId:S.rooms[t.roomId]?t.roomId:'',status:STAT[t.status]?t.status:'todo',priority:['high','normal','low'].includes(t.priority)?t.priority:'normal',estDays:Number(t.estDays)||1,notes:String(t.notes||'').slice(0,200)}));
+    const buys=(Array.isArray(out?.buys)?out.buys:[]).filter(b=>b&&b.name).map(b=>({inc:true,kind:'buy',title:String(b.name).slice(0,140),category:CAT[b.category]?b.category:'other',roomId:S.rooms[b.roomId]?b.roomId:'',qty:Number(b.qty)||1,sector:'furniture',status:'todo',priority:'normal',estDays:1,notes:String(b.notes||'').slice(0,200)}));
+    UI.dump.rows=list.filter(t=>t&&t.title).map(t=>({inc:true,kind:'task',title:String(t.title).slice(0,140),sector:SEC[t.sector]?t.sector:'walls',roomId:S.rooms[t.roomId]?t.roomId:'',status:STAT[t.status]?t.status:'todo',priority:['high','normal','low'].includes(t.priority)?t.priority:'normal',estDays:Number(t.estDays)||1,notes:String(t.notes||'').slice(0,200)})).concat(buys);
     UI.dump.summary=String(out?.summary||'');
   }catch(e){ console.error(e); toast(aiErr(e)); }
   UI.dump.busy=false; render();
@@ -1298,8 +1323,10 @@ document.addEventListener('click',e=>{
   if(t.closest('#micBtn')){ const d=CAP.dictation; if(!d) return; if(UI.listening){ d.stop().catch(()=>{}); } else { UI.dump.text=$('#dumpText').value; d.start().catch(err=>{ if(err&&err.code==='not_granted'){CAP.dictation=null; renderDump(); toast('Microphone access was declined. You can still type.');} }); } return; }
   if(t.closest('#dumpClear')){ UI.dump={text:'',rows:null,busy:false,summary:''}; renderDump(); return; }
   if(t.closest('#dumpDiscard')){ UI.dump.rows=null; UI.dump.summary=''; renderDump(); return; }
-  if(t.closest('#dumpAdd')){ const add=UI.dump.rows.filter(r=>r.inc&&r.title.trim()); let n=0; for(const r of add){ const now=Date.now()+n++; saveTask(uid('t'),{title:r.title.trim(),sector:r.sector,roomId:r.roomId,status:r.status,priority:r.priority,start:'',due:'',estDays:r.estDays,notes:r.notes,created:now,...(r.status==='done'?{doneAt:now}:{})}); }
-    UI.dump={text:'',rows:null,busy:false,summary:''}; toast(`Added ${add.length} tasks.`); renderDump(); return; }
+  if(t.closest('#dumpAdd')){ const add=UI.dump.rows.filter(r=>r.inc&&r.title.trim()); let n=0; const buys=add.filter(r=>r.kind==='buy');
+    for(const r of buys){ store.put('items',uid('i'),{name:r.title.trim(),category:r.category||'other',roomId:r.roomId,qty:r.qty||1,status:'idea',estimate:'',quotes:[],chosen:'',notes:r.notes||'',created:Date.now()+n++}); }
+    for(const r of add.filter(r=>r.kind!=='buy')){ const now=Date.now()+n++; saveTask(uid('t'),{title:r.title.trim(),sector:r.sector,roomId:r.roomId,status:r.status,priority:r.priority,start:'',due:'',estDays:r.estDays,notes:r.notes,created:now,...(r.status==='done'?{doneAt:now}:{})}); }
+    UI.dump={text:'',rows:null,busy:false,summary:''}; toast(dumpAddLabel(add.map(r=>({...r,inc:true}))).replace('Add','Added')+'.'+(buys.length?' Buys are in Budget.':'')); renderDump(); return; }
 });
 document.addEventListener('change',e=>{
   const t=e.target;
@@ -1318,7 +1345,7 @@ document.addEventListener('change',e=>{
   if(t.dataset.player){ UI.planLayers[t.dataset.player]=t.checked; renderPlans(); return; }
   if(t.id==='ptLabel'){ const p=clone(S.points[UI.planSel]); p.label=t.value; savePoint(UI.planSel,p); return; }
   if(t.id==='ptDone'){ const p=clone(S.points[UI.planSel]); p.done=t.checked; savePoint(UI.planSel,p); return; }
-  if(t.dataset.pr!=null){ const r=UI.dump.rows[Number(t.dataset.pr)]; const f=t.dataset.f; r[f]=f==='inc'?t.checked:t.value; if(f==='inc'){ const b=$('#dumpAdd'); if(b) b.textContent=`Add ${UI.dump.rows.filter(x=>x.inc).length} tasks`; } return; }
+  if(t.dataset.pr!=null){ const r=UI.dump.rows[Number(t.dataset.pr)]; const f=t.dataset.f; r[f]=f==='inc'?t.checked:t.value; if(f==='kind'){ renderDump(); return; } if(f==='inc'){ const b=$('#dumpAdd'); if(b) b.textContent=dumpAddLabel(UI.dump.rows); } return; }
   if(t.id==='imgFile'){ uploadImages([...t.files], $('#imgKind').value); return; }
 });
 document.addEventListener('input',e=>{ const t=e.target; if(t.id==='tq'){ UI.tf.q=t.value; clearTimeout(window._tq); window._tq=setTimeout(()=>{ const pos=t.selectionStart; renderTasksKeepFocus(pos); },250); } if(t.id==='dumpText'){ UI.dump.text=t.value; } });
