@@ -359,6 +359,10 @@ g.armed{outline:none!important}
 .walkp .rmsg{color:#556}
 @media (max-width:760px){ .wmode{margin-left:0} .wbright input{width:80px} }
 /* Bills */
+.mtbl{width:100%;border-collapse:collapse;font-size:12.5px}.mtbl th{font:600 10.5px var(--body);text-transform:uppercase;letter-spacing:.05em;color:var(--muted);text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}.mtbl td{padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}.mtbl .r{text-align:right}.mtbl tr.part td{color:var(--muted)}
+details.bgrp .tbl-wrap{overflow-x:auto}
+.gapcard{border-color:var(--warn)}.gap{display:flex;flex-direction:column;font-size:13px}.gap span{color:var(--muted);font-size:12.5px}.gap b{color:var(--ink)}
+.bfiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:6px;padding:10px 14px}.bfile{display:flex;flex-direction:column;align-items:flex-start;text-align:left;border:1px solid var(--line);background:var(--paper);border-radius:10px;padding:8px 10px;color:var(--ink);font-size:12.5px}.bfile span{color:var(--muted);font-size:11.5px}
 .kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
 .kpis div{background:var(--paper);border-radius:10px;padding:8px 10px;display:flex;flex-direction:column}.kpis span{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;font-weight:600}.kpis b{font-size:15px}
 .bchart{width:100%;height:auto;display:block}
@@ -684,7 +688,7 @@ document.addEventListener('wheel',e=>{ if(e.ctrlKey&&!e.target.closest(ZOOM_OK))
 document.addEventListener('keydown',e=>{ if((e.ctrlKey||e.metaKey)&&['+','=','-','0'].includes(e.key)) e.preventDefault(); });
 document.addEventListener('touchmove',e=>{ if(e.touches&&e.touches.length>1&&!e.target.closest(ZOOM_OK)) e.preventDefault(); },{passive:false});
 /* ---------- Constants ---------- */
-const APP_VERSION='2026-12-07.25';
+const APP_VERSION='2026-12-07.26';
 const SECTORS=[
   {key:'walls',label:'Plastering & wall works',color:'#a47a45'},
   {key:'electrical',label:'Electrical',color:'#d29500'},
@@ -847,8 +851,8 @@ const store={db:null,mem:{rooms:{},tasks:{},points:{},items:{},boards:{},circuit
   _q(path,fn){ const p=(this.queues[path]||Promise.resolve()).then(fn).catch(e=>{ console.error(e); toast(e&&e.code==='quota_exceeded'?'Storage is full: delete some items and try again.':'Could not save that change. Try again.'); }); this.queues[path]=p; return p; },
   put(col,id,data){
     if(gh.on){ data={...data,_u:Date.now()}; delete gh.tomb[col+'/'+id]; }
-    undo.rec(col,id,col==='meta'?S.meta:S[col][id]);
-    if(col!=='meta'){ S[col][id]=data; } else { S.meta={...S.meta,...data}; }
+    undo.rec(col,id,col==='meta'?(id==='house'?S.meta:S[id]):S[col][id]);
+    if(col!=='meta'){ S[col][id]=data; } else if(id==='house'){ S.meta={...S.meta,...data}; } else { S[id]=data; }
     scheduleRender();
     const path=col+'/'+id;
     if(this.db) return this._q(path,()=>this.db.doc(path).set(data));
@@ -869,14 +873,14 @@ const undo={stack:[],batch:null,replay:false,
   rec(col,id,prev){ if(this.replay) return; if(!this.batch){ this.batch=[]; this.stack.push(this.batch); if(this.stack.length>80) this.stack.shift(); clearTimeout(this._t); this._t=setTimeout(()=>{ this.batch=null; },450); }
     if(!this.batch.some(x=>x.col===col&&x.id===id)) this.batch.push({col,id,prev:prev==null?null:clone(prev)}); },
   run(){ this.batch=null; const b=this.stack.pop(); if(!b){ toast('Nothing to undo.'); return; } this.replay=true;
-    try{ for(const x of b.slice().reverse()){ if(x.col==='meta'){ if(x.prev) store.put('meta','house',x.prev); } else if(x.prev==null) store.del(x.col,x.id); else store.put(x.col,x.id,x.prev); } } finally{ this.replay=false; }
+    try{ for(const x of b.slice().reverse()){ if(x.col==='meta'){ if(x.prev) store.put('meta',x.id,x.prev); } else if(x.prev==null) store.del(x.col,x.id); else store.put(x.col,x.id,x.prev); } } finally{ this.replay=false; }
     toast(`Undone (${this.stack.length} more step${this.stack.length===1?'':'s'} available).`); }
 };
 document.addEventListener('keydown',e=>{ if((e.ctrlKey||e.metaKey)&&!e.shiftKey&&e.key.toLowerCase()==='z'){ const a=document.activeElement; if(a&&(a.tagName==='INPUT'||a.tagName==='TEXTAREA'||a.isContentEditable)) return; if(document.querySelector('.overlay')) return; e.preventDefault(); undo.run(); } });
 const saveTask=(id,t)=>store.put('tasks',id,t);
 const saveRoom=(id,r)=>store.put('rooms',id,r);
 const savePoint=(id,p)=>store.put('points',id,p);
-const saveMeta=m=>store.put('meta','house',{...S.meta,...m});
+const saveMeta=m=>{ const o={...S.meta,...m}; for(const k of ['log','chores','waste','list']) delete o[k]; return store.put('meta','house',o); };
 
 /* ---------- Progress ---------- */
 function items(filter={}){
@@ -2115,6 +2119,25 @@ function renderSetup(){
    <p class="muted" style="margin:0;font-size:12.5px">Drag a room to move it. Select it and drag its numbered corners to match the real shape; corners snap to other rooms' corners. Edges snap to neighbouring rooms and the footprint. Rename a room in the table on the left to change what it is.</p></div></section>`;
   bindSetupPlan();
 }
+function mergeRooms(aId,bId,name){ const A=clone(S.rooms[aId]), B=clone(S.rooms[bId]); if(!A||!B) return;
+  const al=(u,v)=>Math.abs(u-v)<.2; let M;
+  if(!isPoly(A)&&!isPoly(B)&&((al(A.y,B.y)&&al(A.d,B.d))||(al(A.x,B.x)&&al(A.w,B.w)))){ const x0=Math.min(A.x,B.x), y0=Math.min(A.y,B.y), x1=Math.max(A.x+A.w,B.x+B.w), y1=Math.max(A.y+A.d,B.y+B.d); M={...A,x:+x0.toFixed(2),y:+y0.toFixed(2),w:+(x1-x0).toFixed(2),d:+(y1-y0).toFixed(2)}; delete M.poly; delete M.ek; }
+  else { const pts=[...roomPoly(A),...roomPoly(B)].sort((p,q)=>p[0]-q[0]||p[1]-q[1]); const cr=(o,a,b)=>(a[0]-o[0])*(b[1]-o[1])-(a[1]-o[1])*(b[0]-o[0]); const lo=[],up=[];
+    for(const p of pts){ while(lo.length>=2&&cr(lo[lo.length-2],lo[lo.length-1],p)<=0) lo.pop(); lo.push(p); } for(const p of pts.slice().reverse()){ while(up.length>=2&&cr(up[up.length-2],up[up.length-1],p)<=0) up.pop(); up.push(p); }
+    let H=lo.slice(0,-1).concat(up.slice(0,-1)); // start at the front-left-most corner, clockwise on screen
+    let st=0; H.forEach((p,i)=>{ if(p[1]+p[0]*.01<H[st][1]+H[st][0]*.01) st=i; }); H=H.slice(st).concat(H.slice(0,st)); if(polyArea(H)<0) H=[H[0],...H.slice(1).reverse()];
+    M={...A,poly:H.map(p=>[+p[0].toFixed(2),+p[1].toFixed(2)])}; delete M.ek; Object.assign(M,polyBox(M.poly)); }
+  M.name=name||`${A.name} & ${B.name}`;
+  // keep doors and windows that sit on the new outside walls
+  const ops=[]; for(const R0 of [A,B]) for(const o of (R0.openings||[])){ const q=openingGeom(R0,o); if(q) ops.push({o,q}); }
+  M.openings=[]; for(const {o,q} of ops){ let best=null; for(const e of roomEdges(M)){ const dist=p=>Math.abs((p[0]-e.a[0])*e.n[0]+(p[1]-e.a[1])*e.n[1]); const d=Math.max(dist(q.p0),dist(q.p1)); if(d<.5&&(!best||d<best.d)) best={e,d}; }
+    if(!best) continue; const sg=edgeSeg(M,best.e.k); const s0=(q.p0[0]-sg.p[0])*sg.d[0]+(q.p0[1]-sg.p[1])*sg.d[1], s1=(q.p1[0]-sg.p[0])*sg.d[0]+(q.p1[1]-sg.p[1])*sg.d[1];
+    M.openings.push({...o,wall:best.e.k,offset:+Math.max(0,Math.min(s0,s1)).toFixed(2),width:+Math.abs(s1-s0).toFixed(2)}); }
+  M.walls={...(B.walls||{}),...(A.walls||{})}; M.images=[...(A.images||[]),...(B.images||[])]; if(M.stairs) delete M.stairs.wall; if(!M.stairs&&B.stairs) M.stairs={...B.stairs,wall:undefined};
+  if(!M.stairs&&(isStairRoom(A)||isStairRoom(B))) M.stairs={type:'curved'};
+  saveRoom(aId,M);
+  for(const col of ['tasks','points','furniture','items','boards']) for(const [id,v] of Object.entries(S[col]||{})) if(v&&v.roomId===bId) store.put(col,id,{...v,roomId:aId});
+  store.del('rooms',bId); UI.setupSel=aId; toast(`Merged into "${M.name}". Its tasks, points and furniture came along.`); }
 function shapeEditorHTML(r){ const P=roomPoly(r); const lv=r.level; const B=wallBands(lv).filter(x=>x.room.id===r.id).map(x=>x.e); const D=wallDefaults();
   return `<h3 class="sub3">Corners</h3><p class="muted" style="margin:0;font-size:12.5px">${isPoly(r)?`Custom shape, ${roomArea(r).toFixed(2)} m² inside.`:'Rectangle. Drag a numbered corner on the plan, or type a corner position, to make it skewed.'} Positions are from the front-left of the house, in metres.</p>
    <table class="rtbl"><thead><tr><th>Corner</th><th>From left</th><th>From front</th><th></th></tr></thead><tbody>
@@ -2125,6 +2148,11 @@ function shapeEditorHTML(r){ const P=roomPoly(r); const lv=r.level; const B=wall
    <table class="rtbl"><thead><tr><th>Wall</th><th>Length</th><th>Type</th><th>Thickness (m)</th><th></th></tr></thead><tbody>
    ${B.map((e,i)=>`<tr><td><b>${edgeLabel(e.k)}</b> <span class="muted" style="font-size:11px">${i+1}→${(i+1)%P.length+1}</span></td><td class="mono">${e.L.toFixed(2)} m</td><td>${e.inner?'Inner, shared':'Outer'}</td><td><input class="inp" type="number" step="0.01" min="0" data-wt="${e.k}" value="${e.auto?'':e.t}" placeholder="${(+e.t).toFixed(2)} auto" aria-label="${edgeLabel(e.k)} wall thickness"></td><td><button class="btn small ghost" type="button" data-split="${i}" title="Add a corner in the middle of this wall">+ corner</button></td></tr>`).join('')}
    </tbody></table>
+   <h3 class="sub3">Merge with another room</h3>
+   <p class="muted" style="margin:0;font-size:12.5px">Combines two rooms into one, keeping both sets of measurements, doors and windows on the outside walls, tasks, plan points and furniture.</p>
+   <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><select class="inp" id="mergeWith" style="max-width:220px" aria-label="Room to merge with">${roomList().filter(o=>o.level===r.level&&o.id!==r.id).map(o=>`<option value="${o.id}" ${(UI.mergePick||{}).with===o.id?'selected':''}>${esc(o.name)}</option>`).join('')}</select>
+     <input class="inp" id="mergeName" style="max-width:220px" value="${esc((UI.mergePick||{}).name||'')}" placeholder="Name, e.g. Hall & staircase" aria-label="Name of the merged room">
+     <button class="btn small" type="button" id="mergeGo">${UI.mergeSure===r.id?'Tap again to merge':'Merge'}</button></div>
    <h3 class="sub3">Stairs</h3>${(()=>{ const sc=r.stairs||{}; const type=sc.type||(isStairRoom(r)?'curved':'none'); return `<div class="grid2"><label class="f">Staircase in this room<select data-stf="type"><option value="none" ${type==='none'?'selected':''}>None</option><option value="straight" ${type==='straight'?'selected':''}>Straight flight</option><option value="curved" ${type==='curved'?'selected':''}>Curved (turns at the top)</option></select></label>
    ${type!=='none'?`<label class="f">Runs along<select data-stf="wall">${roomEdges(r).map(e=>`<option value="${e.k}" ${(stairCfg(r)||{}).e?.k===e.k?'selected':''}>${edgeLabel(e.k)} wall · ${e.L.toFixed(2)} m</option>`).join('')}</select></label>
    <label class="f">Width (m)<input data-stf="width" type="number" step="0.05" min="0.6" value="${sc.width||''}" placeholder="${(stairCfg(r)||{}).width?.toFixed(2)||''}"></label>
@@ -2443,6 +2471,7 @@ function handleExtraClick(t,e){
   const rd=t.closest('[data-rdel]'); if(rd){ const id=rd.dataset.rdel; if(UI.confirmDel===id){ deleteRoom(id); UI.confirmDel=null; if(UI.setupSel===id) UI.setupSel=null; } else { UI.confirmDel=id; renderSetup(); } return true; }
   if(t.closest('#suLock')){ UI.setupUnlocked=!UI.setupUnlocked; renderSetup(); return true; }
   if(t.closest('#suAddRoom')){ const lv=UI.setupLevel; const rs=roomList().filter(r=>r.level===lv); const y=rs.length?Math.max(...rs.map(r=>r.y+r.d)):0; const id=uid('r'); UI.setupSel=id; saveRoom(id,{name:'New room',level:lv,x:0,y:Math.round(y*100)/100,w:3,d:3,outdoor:false,notes:'',walls:{},images:[],openings:[]}); return true; }
+  if(t.closest('#mergeGo')){ const id=UI.setupSel; if(UI.mergeSure!==id){ UI.mergeSure=id; UI.mergePick={with:$('#mergeWith')?.value,name:$('#mergeName')?.value||''}; renderSetup(); return true; } UI.mergeSure=null; const o=$('#mergeWith')?.value, nm=$('#mergeName')?.value.trim(); if(o) mergeRooms(id,o,nm); return true; }
   const sp=t.closest('[data-split]'); if(sp){ const r=S.rooms[UI.setupSel]; const P=roomPoly(r); const i=+sp.dataset.split; const a=P[i], b=P[(i+1)%P.length]; P.splice(i+1,0,[(a[0]+b[0])/2,(a[1]+b[1])/2]); const K=roomKeys(r); let n=5; while(K.includes('w'+n)) n++; K.splice(i+1,0,'w'+n); setRoomPoly(r.id,P,K); toast('Added corner '+(i+2)+'. Drag it on the plan or type its position.'); return true; }
   const cd=t.closest('[data-cdel]'); if(cd){ const r=S.rooms[UI.setupSel]; const P=roomPoly(r); if(P.length<=3) return true; const ci=+cd.dataset.cdel; const K=roomKeys(r); P.splice(ci,1); K.splice(ci,1); setRoomPoly(r.id,P,K); return true; }
   if(t.closest('#mkRect')){ const r=clone(S.rooms[UI.setupSel]); delete r.poly; delete r.ek; saveRoom(r.id,r); toast(r.name+' is a rectangle again.'); return true; }
@@ -3015,14 +3044,14 @@ const gh={on:false,repo:'dudo199/house-hub-data',token:'',sha:null,tomb:{},timer
     const j=await r.json(); let text=j.content?this.b64d(j.content):null;
     if(text==null){ const r2=await fetch(j.git_url,{headers:{Authorization:'Bearer '+this.token,Accept:'application/vnd.github.raw'}}); text=await r2.text(); }
     return {json:JSON.parse(text),sha:j.sha}; },
-  docs(){ const d={}; for(const c of SYNC_COLS) for(const [id,v] of Object.entries(store.mem[c]||{})) d[c+'/'+id]=v; if(store.mem.meta.house) d['meta/house']=store.mem.meta.house; return d; },
+  docs(){ const d={}; for(const c of SYNC_COLS) for(const [id,v] of Object.entries(store.mem[c]||{})) d[c+'/'+id]=v; for(const [id,v] of Object.entries(store.mem.meta||{})) if(v) d['meta/'+id]=v; return d; },
   merge(remote){ const L=this.docs(), R=remote.docs||{}; const tomb={...(remote.tomb||{})}; for(const [k,t] of Object.entries(this.tomb)) tomb[k]=Math.max(tomb[k]||0,t);
     const out={}; for(const k of new Set([...Object.keys(L),...Object.keys(R)])){ const a=L[k], b=R[k]; const pick=!a?b:!b?a:((+a._u||0)>=(+b._u||0)?a:b); if(pick&&(+pick._u||0)>(tomb[k]||0)) out[k]=pick; }
     const cut=Date.now()-45*864e5; for(const k of Object.keys(tomb)) if(tomb[k]<cut) delete tomb[k];
     return {docs:out,tomb}; },
   apply(m){ this.tomb=m.tomb; for(const c of SYNC_COLS) store.mem[c]={}; store.mem.meta={};
     for(const [k,v] of Object.entries(m.docs)){ const i=k.indexOf('/'); const c=k.slice(0,i), id=k.slice(i+1); if(c==='meta') store.mem.meta[id]=v; else if(SYNC_COLS.includes(c)) store.mem[c][id]=v; }
-    for(const c of SYNC_COLS) (store.subs[c]||[]).forEach(cb=>cb({...store.mem[c]})); (store.subs['meta/house']||[]).forEach(cb=>cb(store.mem.meta.house||null)); this.cache(); },
+    for(const c of SYNC_COLS) (store.subs[c]||[]).forEach(cb=>cb({...store.mem[c]})); for(const path of Object.keys(store.subs).filter(k=>k.startsWith('meta/'))) (store.subs[path]||[]).forEach(cb=>cb(store.mem.meta[path.slice(5)]||null)); this.cache(); },
   cache(){ try{ localStorage.setItem('hh-gh-cache',JSON.stringify({docs:this.docs(),tomb:this.tomb,sha:this.sha,pending:this.pending})); }catch(_){} },
   async start(){ const c=this.cfg(); this.token=c.token||''; if(c.repo) this.repo=c.repo; this.on=true;
     try{ const k=JSON.parse(localStorage.getItem('hh-gh-cache')||'null'); if(k){ this.sha=k.sha||null; this.pending=!!k.pending; this.apply({docs:k.docs||{},tomb:k.tomb||{}}); } }catch(_){}
@@ -3256,22 +3285,41 @@ async function addBillFiles(files){ const st=$('#billMsg'); let n=0;
     const file=await storeBillFile(f);
     const list={...((S.bills||{}).list||{})}; const id=uid('b'); list[id]={...o,file,check:true,added:Date.now(),src:f.name}; saveBills(list); }
   if(st) st.textContent=''; toast(`Added ${files.length} bill${files.length>1?'s':''}. Check the highlighted ones.`); render(); }
+const BILL_FIELDS=[['elec','Electricity',[['elecSvc','Service charge'],['elecCons','Consumption'],['elecEco','Eco-reduction'],['elecAdj','Adjustment']]],['water','Water',[['waterSvc','Service charge'],['waterCons','Consumption'],['waterAdj','Adjustment']]]];
 function openBill(id){ const b=id?{...((S.bills||{}).list||{})[id]}:{}; const ov=document.createElement('div'); ov.className='overlay';
-  const F=(k,l,type='number',step='0.01')=>`<label class="f">${l}<input data-bf="${k}" type="${type}" ${type==='number'?`step="${step}" min="0"`:''} value="${esc(b[k]??'')}"></label>`;
-  ov.innerHTML=`<form class="modal" style="width:min(520px,100%)"><h2>${id?'Bill':'Add a bill'}</h2>${b.check?'<p class="muted" style="margin:0;font-size:12.5px">Read from the file. Please check the numbers against the bill, then Save.</p>':''}
+  const F=(k,l,type='number',step='0.01')=>`<label class="f">${l}<input data-bf="${k}" type="${type}" ${type==='number'?`step="${step}"`:''} value="${esc(b[k]??'')}"></label>`;
+  const T=(k,l)=>`<label class="f">${l}<select data-bf="${k}"><option value="">—</option>${[['A','Actual (A)'],['C','Your reading (C)'],['E','Estimated (E)'],['N','Not read (N)'],['R','Revised (R)']].map(([v,t])=>`<option value="${v}" ${b[k]===v?'selected':''}>${t}</option>`).join('')}</select></label>`;
+  ov.innerHTML=`<form class="modal" style="width:min(560px,100%)"><h2>${id?'Bill':'Add a bill'}</h2>${b.check?'<p class="muted" style="margin:0;font-size:12.5px">Read from the file. Please check the numbers against the bill, then Save.</p>':''}
    <div class="grid2">${F('from','Period from','date')}${F('to','Period to','date')}</div>
-   <div class="grid2">${F('elec','Electricity (€)')}${F('kwh','Electricity used (kWh)','number','1')}</div>
-   <div class="grid2">${F('water','Water (€)')}${F('m3','Water used (m³)','number','0.1')}</div>
-   <div class="grid2">${F('total','Total of the bill (€)')}${F('issued','Bill date','date')}</div>
+   <div class="grid2">${F('total','Total for this period (€)')}${F('issued','Invoice date','date')}</div>
+   <div class="grid2">${F('elec','Electricity total (€)')}${F('water','Water total (€)')}</div>
+   <div class="grid2">${F('kwh','Electricity used (kWh)','number','1')}${F('m3','Water used (m³)','number','0.1')}</div>
+   <details class="afold" ${b.eRead1!=null||b.elecCons!=null?'open':''}><summary><h3>Breakdown, meter readings and payment</h3></summary>
+   ${BILL_FIELDS.map(([k,l,fs])=>`<div class="sub3">${l}</div><div class="grid2">${fs.map(([fk,fl])=>F(fk,fl+' (€)')).join('')}</div>`).join('')}
+   <div class="sub3">Meter readings</div>
+   <div class="grid3">${F('eRead0','Electricity previous','number','1')}${F('eRead1','Electricity current','number','1')}${T('eType','Reading type')}</div>
+   <div class="grid3">${F('wRead0','Water previous','number','1')}${F('wRead1','Water current','number','1')}${T('wType','Reading type')}</div>
+   <div class="sub3">Account</div>
+   <div class="grid2">${F('subsidy','Government subsidy shown (€)')}${F('due','Total due incl. arrears (€)')}</div>
+   <div class="grid2">${F('paidOn','Paid on','date')}${F('residents','Residents on the bill','number','1')}</div></details>
    <label style="display:flex;gap:8px;align-items:center;font-size:13px"><input type="checkbox" data-bf="estimated" ${b.estimated?'checked':''}> Estimated reading</label>
    ${b.file?`<button class="btn small" type="button" id="bfOpen">Open the bill file ↗</button>`:''}
    <div class="row-end">${id?'<button class="btn danger" type="button" id="bfDel">Delete</button>':'<span></span>'}<span style="display:flex;gap:8px"><button class="btn" type="button" id="bfX">Cancel</button><button class="btn primary" type="submit">Save</button></span></div></form>`;
   document.body.appendChild(ov); const close=()=>ov.remove();
   ov.addEventListener('click',e=>{ const t=e.target; if(t===ov||t.id==='bfX') close(); if(t.id==='bfOpen') openBillFile(b.file);
-    if(t.id==='bfDel'){ if(t.dataset.sure){ const l={...S.bills.list}; delete l[id]; saveBills(l); close(); render(); } else { t.dataset.sure='1'; t.textContent='Tap again to delete'; } } });
-  ov.addEventListener('submit',e=>{ e.preventDefault(); const n={...b}; ov.querySelectorAll('[data-bf]').forEach(i=>{ const k=i.dataset.bf; n[k]=i.type==='checkbox'?i.checked:i.type==='date'?i.value:num(i.value); });
-    if(n.total==null&&(n.elec!=null||n.water!=null)) n.total=Math.round(((n.elec||0)+(n.water||0))*100)/100; delete n.check;
+    if(t.id==='bfDel'){ if(t.dataset.sure){ const l={...S.bills.list}; delete l[id]; saveBills(l); close(); render(); } else { t.dataset.sure='1'; t.textContent='Tap again to delete (the file stays in Bill files)'; } } });
+  ov.addEventListener('submit',e=>{ e.preventDefault(); const n={...b}; ov.querySelectorAll('[data-bf]').forEach(i=>{ const k=i.dataset.bf; n[k]=i.type==='checkbox'?i.checked:i.type==='date'||i.tagName==='SELECT'?i.value:num(i.value); });
+    if(n.kwh==null&&n.eRead1!=null&&n.eRead0!=null) n.kwh=n.eRead1-n.eRead0; if(n.m3==null&&n.wRead1!=null&&n.wRead0!=null) n.m3=n.wRead1-n.wRead0;
+    if(n.total==null&&(n.elec!=null||n.water!=null)) n.total=Math.round(((n.elec||0)+(n.water||0))*100)/100; n.estimated=n.estimated||['E','N'].includes(n.eType); delete n.check;
     const l={...((S.bills||{}).list||{})}; l[id||uid('b')]=n; saveBills(l); close(); render(); }); }
+// spread each bill over the calendar months it covers
+function billMonths(){ const M={}; for(const b of billList()){ if(!b.from||!b.to) continue; const D=bDays(b); let d=toDate(b.from); const end=toDate(b.to);
+    while(d<=end){ const key=iso(d).slice(0,7); const m=M[key]=M[key]||{days:0,kwh:0,elec:0,m3:0,water:0,sub:0}; const f=1/D; m.days++; m.kwh+=(num(b.kwh)||0)*f; m.elec+=(num(b.elec)||0)*f; m.m3+=(num(b.m3)||0)*f; m.water+=(num(b.water)||0)*f; m.sub+=(num(b.subsidy)||0)*f; d.setDate(d.getDate()+1); } }
+  return Object.entries(M).sort((a,b)=>b[0].localeCompare(a[0])).map(([k,v])=>({k,...v,dim:new Date(+k.slice(0,4),+k.slice(5,7),0).getDate()})); }
+function billGaps(){ const L=billList().filter(b=>b.from&&b.to).sort((a,b)=>a.from.localeCompare(b.from)); const out=[];
+  for(let i=1;i<L.length;i++){ const a=L[i-1], b=L[i]; const gap=(toDate(b.from)-toDate(a.to))/864e5; const eu=num(b.eRead0)!=null&&num(a.eRead1)!=null?b.eRead0-a.eRead1:null, wu=num(b.wRead0)!=null&&num(a.wRead1)!=null?b.wRead0-a.wRead1:null;
+    if(gap>3||(eu!=null&&Math.abs(eu)>0)||(wu!=null&&Math.abs(wu)>0)) out.push({from:addDays(a.to,1),to:addDays(b.from,-1),days:Math.max(0,Math.round(gap)-1),kwh:eu,m3:wu,after:a,before:b}); }
+  return out; }
 function billStats(){ const L=billList().filter(b=>b.to&&b.from); const t=todayISO(); const y1=addDays(t,-365), y2=addDays(t,-730);
   const inWin=(b,a,z)=>b.to>a&&b.to<=z; const sum=(arr,k)=>arr.reduce((s,b)=>s+(num(b[k])||0),0);
   const last=L.filter(b=>inWin(b,y1,t)), prev=L.filter(b=>inWin(b,y2,y1)); const days=arr=>arr.reduce((s,b)=>s+(bDays(b)||0),0);
@@ -3288,19 +3336,34 @@ function billChart(L,kind){ const bs=[...L].filter(b=>b.to).sort((a,b)=>a.to.loc
     else { g+=`<rect x="${x}" y="${y(a)}" width="${w/2-1}" height="${y(0)-y(a)}" fill="#e2a72e" rx="2"><title>${a.toFixed(1)} kWh a day</title></rect><rect x="${x+w/2+1}" y="${y(c)}" width="${w/2-1}" height="${y(0)-y(c)}" fill="#3a86c8" rx="2"><title>${(c*50).toFixed(0)} litres a day</title></rect>`; }
     g+=`<text x="${x+w/2}" y="${H-8}" text-anchor="middle" font-size="12" fill="var(--muted)">${lbl}</text>`; });
   return `<svg viewBox="0 0 ${W} ${H}" class="bchart" role="img" aria-label="${kind==='cost'?'Cost per bill':'Daily use per bill'}">${g}</svg>`; }
-function renderBills(){ const st=billStats(); const L=billList(); const pct=v=>v==null?'':(v>0?'+':'')+v.toFixed(0)+'%';
+function renderBills(){ const st=billStats(); const L=billList(); const pct=v=>v==null?'':(v>0?'+':'')+v.toFixed(0)+'%'; const MS=billMonths(); const gaps=billGaps();
+  const years={}; for(const m of MS){ const y=m.k.slice(0,4); const Y=years[y]=years[y]||{days:0,kwh:0,elec:0,m3:0,water:0,sub:0}; for(const k of ['days','kwh','elec','m3','water','sub']) Y[k]+=m[k]; }
+  const mName=k=>new Date(+k.slice(0,4),+k.slice(5,7)-1,1).toLocaleDateString('en-GB',{month:'short',year:'numeric'});
+  const lastYear=k=>MS.find(x=>x.k===(+k.slice(0,4)-1)+k.slice(4));
+  const files=L.filter(b=>b.file).map(b=>({b,f:b.file}));
   $('#main').innerHTML=`<div class="page bpage">
    <div class="bsum"><div class="bsum-top"><div><span class="k">Water & electricity, last 12 months</span><span class="v num">${eur(st.lastTot)}</span></div>
      <span style="display:flex;gap:6px"><label class="btn primary" for="billFiles">+ Upload bills</label><input id="billFiles" type="file" accept="application/pdf,image/*" multiple hidden><button class="btn" type="button" id="billManual">Enter one</button></span></div>
      <div class="bleg"><span><i style="background:#e2a72e"></i>Electricity <b class="num">${eur(st.elec)}</b></span><span><i style="background:#3a86c8"></i>Water <b class="num">${eur(st.water)}</b></span>${st.change!=null?`<span>vs the year before <b class="${st.change>0?'late':''}">${pct(st.change)}</b></span>`:''}</div>
      <div class="kpis"><div><span>Per month</span><b class="num">${st.perMonth!=null?eur(st.perMonth):'—'}</b></div><div><span>Electricity a day</span><b class="num">${st.kwhDay!=null?st.kwhDay.toFixed(1)+' kWh':'—'}</b></div><div><span>Water a day</span><b class="num">${st.lDay!=null?Math.round(st.lDay)+' L':'—'}</b></div><div><span>Avg price</span><b class="num">${st.eurKwh!=null?'€'+st.eurKwh.toFixed(3)+'/kWh':'—'}</b></div></div>
      <div class="muted" id="billMsg" style="font-size:12.5px"></div></div>
+   ${gaps.length?`<div class="bsum gapcard"><span class="k">Meter readings check</span>${gaps.map(g=>`<div class="gap"><b>${g.days>0?`No bill for ${fmtD(g.from)} – ${fmtD(g.to)} (${g.days} days)`:`Readings don't follow on after ${fmtD(g.after.to)}`}</b><span>${g.kwh!=null?`Electricity meter moved <b>${g.kwh} kWh</b>${g.days>0?` (${(g.kwh/Math.max(1,g.days)).toFixed(1)} a day)`:''}`:''}${g.m3!=null?` · water <b>${g.m3} m³</b>`:''}. ${g.days>0?'Upload that bill to complete the record.':'Check the readings on these two bills.'}</span></div>`).join('')}</div>`:''}
    ${L.length?`<div class="bsum"><span class="k">Cost per bill</span>${billChart(L,'cost')}<span class="k">Use per day <span class="muted" style="text-transform:none;letter-spacing:0">(kWh · water in 50 L units)</span></span>${billChart(L,'use')}</div>`:''}
+   ${MS.length?`<details class="bgrp" data-fold="b-month" ${foldOpen('b-month',true)}><summary><span>By month <i class="muted">bills spread over the days they cover</i></span></summary><div class="tbl-wrap"><table class="mtbl"><thead><tr><th>Month</th><th class="r">kWh</th><th class="r">kWh/day</th><th class="r">Electricity</th><th class="r">Water m³</th><th class="r">Water</th><th class="r">Total</th><th class="r">vs last year</th></tr></thead><tbody>
+     ${MS.slice(0,24).map(m=>{ const ly=lastYear(m.k); const tot=m.elec+m.water, lt=ly?ly.elec+ly.water:null; return `<tr class="${m.days<m.dim?'part':''}"><td>${mName(m.k)}${m.days<m.dim?` <span class="muted">(${m.days} of ${m.dim} days)</span>`:''}</td><td class="r num">${Math.round(m.kwh)}</td><td class="r num">${(m.kwh/m.days).toFixed(1)}</td><td class="r num">${eur(m.elec)}</td><td class="r num">${m.m3.toFixed(1)}</td><td class="r num">${eur(m.water)}</td><td class="r num"><b>${eur(tot)}</b></td><td class="r num">${lt?pct((tot/m.days-lt/ly.days)/(lt/ly.days)*100):'—'}</td></tr>`; }).join('')}</tbody></table></div></details>
+   <details class="bgrp" data-fold="b-year" ${foldOpen('b-year',true)}><summary><span>By year</span></summary><div class="tbl-wrap"><table class="mtbl"><thead><tr><th>Year</th><th class="r">Days covered</th><th class="r">kWh</th><th class="r">Electricity</th><th class="r">Water m³</th><th class="r">Water</th><th class="r">Subsidy shown</th><th class="r">Total</th></tr></thead><tbody>
+     ${Object.entries(years).sort((a,b)=>b[0].localeCompare(a[0])).map(([y,Y])=>{ const dy=(+y%4?365:366); return `<tr><td><b>${y}</b></td><td class="r num">${Y.days} / ${dy}</td><td class="r num">${Math.round(Y.kwh)}</td><td class="r num">${eur(Y.elec)}</td><td class="r num">${Y.m3.toFixed(1)}</td><td class="r num">${eur(Y.water)}</td><td class="r num">${eur(Y.sub)}</td><td class="r num"><b>${eur(Y.elec+Y.water)}</b>${Y.days<dy?`<div class="muted" style="font-size:11px">≈ ${eur((Y.elec+Y.water)/Y.days*dy)} for a full year</div>`:''}</td></tr>`; }).join('')}</tbody></table></div></details>`:''}
    <details class="bgrp" data-fold="bills" ${foldOpen('bills',true)}><summary><span>All bills <i class="muted">${L.length}</i></span></summary>
-    ${L.map(b=>`<div class="bi${b.check?' bcheck':''}" data-bill="${b.id}"><div class="bi-t"><b>${b.from&&b.to?`${fmtD(b.from)} – ${fmtD(b.to)}`:esc(b.src||'Bill')}</b><span>${[b.kwh!=null?b.kwh+' kWh':'',b.m3!=null?b.m3+' m³':'',b.estimated?'estimated':'',b.check?'check the numbers':'',b.file?'📄':''].filter(Boolean).join(' · ')}</span></div><div class="bi-r"><b class="num">${st.tot(b)?eur(st.tot(b)):'—'}</b>${b.elec!=null||b.water!=null?`<span class="num">⚡${eur(num(b.elec)||0)} · 💧${eur(num(b.water)||0)}</span>`:''}</div><span></span></div>`).join('')||'<div class="empty" style="padding:14px">No bills yet. Upload your ARMS bill PDFs (you can pick several at once) and the app reads the period, cost and units from each.</div>'}
+    ${L.map(b=>`<div class="bi${b.check?' bcheck':''}" data-bill="${b.id}"><div class="bi-t"><b>${b.from&&b.to?`${fmtD(b.from)} – ${fmtD(b.to)}`:esc(b.src||'Bill')}</b><span>${[b.kwh!=null?b.kwh+' kWh':'',b.m3!=null?b.m3+' m³':'',b.eType?'reading '+b.eType:'',b.paidOn?'paid '+fmtD(b.paidOn):'',b.check?'check the numbers':''].filter(Boolean).join(' · ')}</span></div><div class="bi-r"><b class="num">${st.tot(b)!=null?eur(st.tot(b)):'—'}</b>${b.elec!=null||b.water!=null?`<span class="num">⚡${eur(num(b.elec)||0)} · 💧${eur(num(b.water)||0)}</span>`:''}</div><span>${b.file?`<button class="btn small ghost" type="button" data-bfile="${b.id}" title="Open the bill">📄</button>`:''}</span></div>`).join('')||'<div class="empty" style="padding:14px">No bills yet. Upload your ARMS bills (PDFs or photos, several at once).</div>'}
    </details>
-   <p class="muted" style="font-size:12px;margin:0">Bills are read automatically, so always check the numbers. ${CAP.sample?'Claude reads each bill; ':'Quick reading works best on PDF bills; '}photos of paper bills are stored but need the numbers typed in.</p>
-  </div>`; }
+   <details class="bgrp" data-fold="b-files" ${foldOpen('b-files',false)}><summary><span>Bill files <i class="muted" id="bfCount">${files.length}</i></span></summary><div class="bfiles" id="bfList">${files.map(({b,f})=>`<button type="button" class="bfile" data-bfile="${b.id}"><b>📄 ${esc(f.name||'Bill')}</b><span>${b.from&&b.to?`${fmtD(b.from)} – ${fmtD(b.to)}`:'not filled in yet'}</span></button>`).join('')}</div><div id="bfOrphans"></div></details>
+   <p class="muted" style="font-size:12px;margin:0">Bills are read automatically from PDFs, so check the numbers. For photos of paper bills, type the numbers in, or send the photos to Claude in chat to fill them in for you.</p>
+  </div>`;
+  findOrphanBills(); }
+async function findOrphanBills(){ const box=$('#bfOrphans'); if(!box||!gh.on||!gh.token) return; try{ const r=await gh.api('bills'); if(!r.ok) return; const arr=await r.json(); const used=new Set(billList().map(b=>b.file&&b.file.gh).filter(Boolean));
+    const orph=(arr||[]).filter(f=>f.type==='file'&&!used.has(f.path)); if(!orph.length||!$('#bfOrphans')) return;
+    box.innerHTML=`<div class="sub3" style="padding:0 14px">In your repo but not linked to a bill</div><div class="bfiles">${orph.map(f=>`<button type="button" class="bfile" data-orphan="${esc(f.path)}"><b>📄 ${esc(f.name)}</b><span>Tap to add it as a bill</span></button>`).join('')}</div>`; }catch(_){} }
+
 /* ---------- Routing ---------- */
 const VIEWS=['house','walk','tasks','timeline','plans','electrical','budget','life','bills','dump','setup'];
 function go(v){ UI.lastIn=UI.lastIn||{}; UI.lastIn[groupOf(v).key]=v; disarm(); if(v!=='plans'){ UI.selExpanded=false; UI.planSel=null; UI.furnSel=null; } UI.view=v; document.body.dataset.view=v; if(location.hash!=='#'+v) history.replaceState(null,'','#'+v); const a=document.activeElement; a&&a.blur&&a.blur(); deferred=false; $('#main').innerHTML=''; render(); }
@@ -3339,7 +3402,10 @@ document.addEventListener('click',e=>{ if(UI.view!=='walk') return; const t=e.ta
 document.addEventListener('change',e=>{ const t=e.target; if(t.dataset&&t.dataset.fin){ const r=clone(S.rooms[t.dataset.fin]); r.finish={...(r.finish||{}),[t.dataset.fk]:t.value}; saveRoom(r.id,r); } });
 document.addEventListener('input',e=>{ if(e.target.id==='wBright'){ WK.bright=+e.target.value; wkSave(); if(W3){ W3.renderer.toneMappingExposure=WK.bright; W3.draw(); } } });
 window.addEventListener('resize',()=>{ if(UI.view==='walk'){ const wp=$('.walkp'); if(wp){ const nv=$('nav.tabs'); const nh=nv&&getComputedStyle(nv).position==='fixed'?nv.offsetHeight:0; wp.style.height=Math.max(320,innerHeight-wp.getBoundingClientRect().top-nh)+'px'; } } });
-document.addEventListener('click',e=>{ if(UI.view!=='bills') return; const t=e.target; if(t.closest('#billManual')){ openBill(null); return; } const b=t.closest('[data-bill]'); if(b){ openBill(b.dataset.bill); } });
+document.addEventListener('click',e=>{ if(UI.view!=='bills') return; const t=e.target; if(t.closest('#billManual')){ openBill(null); return; }
+  const bf=t.closest('[data-bfile]'); if(bf){ e.stopPropagation(); const b=S.bills.list[bf.dataset.bfile]; if(b&&b.file) openBillFile(b.file); return; }
+  const o=t.closest('[data-orphan]'); if(o){ const path=o.dataset.orphan; const l={...((S.bills||{}).list||{})}; const id=uid('b'); l[id]={file:{gh:path,name:path.split('/').pop()},check:true,added:Date.now(),src:path.split('/').pop()}; saveBills(l); setTimeout(()=>openBill(id),50); return; }
+  const b=t.closest('[data-bill]'); if(b){ openBill(b.dataset.bill); } });
 document.addEventListener('change',e=>{ if(e.target.id==='billFiles'&&e.target.files.length){ addBillFiles([...e.target.files]); } });
 /* ---------- Boot ---------- */
 (async function boot(){
