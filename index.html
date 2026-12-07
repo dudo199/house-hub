@@ -354,6 +354,13 @@ g.armed{outline:none!important}
 .whint{position:absolute;left:0;right:0;bottom:4px;text-align:center;font-size:11px;color:rgba(255,255,255,.9);text-shadow:0 1px 3px rgba(0,0,0,.5);z-index:2;pointer-events:none}
 .walkp .rmsg{color:#556}
 @media (max-width:760px){ .wmode{margin-left:0} .wbright input{width:80px} }
+/* Bills */
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.kpis div{background:var(--paper);border-radius:10px;padding:8px 10px;display:flex;flex-direction:column}.kpis span{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;font-weight:600}.kpis b{font-size:15px}
+.bchart{width:100%;height:auto;display:block}
+.bi.bcheck{background:color-mix(in srgb,var(--warn) 12%,transparent)}
+.bsum .k{font:600 11px var(--body);letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+@media (max-width:760px){ .kpis{grid-template-columns:repeat(2,minmax(0,1fr))} }
 /* Daily life */
 .lifep{max-width:900px;margin:0 auto;display:flex;flex-direction:column;gap:12px}
 .ltop{display:grid;grid-template-columns:1fr 1fr;gap:12px}
@@ -469,7 +476,7 @@ details.checks>:not(summary){margin-bottom:8px}
 .budget-grid{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:14px;align-items:start}
 .bpage{max-width:860px;margin:0 auto;display:flex;flex-direction:column;gap:12px}
 .bsum{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:10px}
-.bsum-top{display:flex;justify-content:space-between;align-items:flex-end;gap:12px}
+.bsum-top{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap}
 .bsum .k{display:block;font:600 11px var(--body);letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
 .bsum .v{font:700 30px/1.1 var(--display)}
 .bbar{display:flex;height:10px;border-radius:99px;background:var(--line);overflow:hidden}
@@ -673,7 +680,7 @@ document.addEventListener('wheel',e=>{ if(e.ctrlKey&&!e.target.closest(ZOOM_OK))
 document.addEventListener('keydown',e=>{ if((e.ctrlKey||e.metaKey)&&['+','=','-','0'].includes(e.key)) e.preventDefault(); });
 document.addEventListener('touchmove',e=>{ if(e.touches&&e.touches.length>1&&!e.target.closest(ZOOM_OK)) e.preventDefault(); },{passive:false});
 /* ---------- Constants ---------- */
-const APP_VERSION='2026-12-07.20';
+const APP_VERSION='2026-12-07.21';
 const SECTORS=[
   {key:'walls',label:'Plastering & wall works',color:'#a47a45'},
   {key:'electrical',label:'Electrical',color:'#d29500'},
@@ -891,9 +898,9 @@ function render(){
   if(isTyping()){ deferred=true; return; }
   const v=UI.view;
   if(v!=='walk') disposeWalk();
-  if(v==='house') renderHouse(); else if(v==='tasks') renderTasks(); else if(v==='timeline') renderTimeline(); else if(v==='plans') renderPlans(); else if(v==='budget') renderBudget(); else if(v==='electrical') renderElectrical(); else if(v==='setup') renderSetup(); else if(v==='life') renderLife(); else if(v==='walk') renderWalk(); else renderDump();
+  if(v==='house') renderHouse(); else if(v==='tasks') renderTasks(); else if(v==='timeline') renderTimeline(); else if(v==='plans') renderPlans(); else if(v==='budget') renderBudget(); else if(v==='electrical') renderElectrical(); else if(v==='setup') renderSetup(); else if(v==='life') renderLife(); else if(v==='walk') renderWalk(); else if(v==='bills') renderBills(); else renderDump();
 }
-const GROUPS=[{key:'house',views:[['house','House'],['walk','Walk-through']]},{key:'tasks',views:[['tasks','Board'],['timeline','Timeline'],['dump','Brain dump']]},{key:'plans',views:[['plans','Floor plans'],['electrical','Electrical']]},{key:'budget',views:[['budget','Budget']]},{key:'life',views:[['life','Bins & chores']]},{key:'setup',views:[['setup','Setup']]}];
+const GROUPS=[{key:'house',views:[['house','House'],['walk','Walk-through']]},{key:'tasks',views:[['tasks','Board'],['timeline','Timeline'],['dump','Brain dump']]},{key:'plans',views:[['plans','Floor plans'],['electrical','Electrical']]},{key:'budget',views:[['budget','Budget']]},{key:'life',views:[['life','Bins & chores'],['bills','Bills']]},{key:'setup',views:[['setup','Setup']]}];
 const groupOf=v=>GROUPS.find(g=>g.views.some(x=>x[0]===v))||GROUPS[0];
 function renderTop(){
   $('#houseName').textContent=S.meta.name||'My house';
@@ -2129,11 +2136,12 @@ function importCSV(){
   if(UI.csv.prune){ for(const r of existing){ if(!seen.has(key(r.level,r.name))){ deleteRoom(r.id); del++; } } }
   UI.csv.msg=`Imported: ${up} updated, ${add} added${UI.csv.prune?`, ${del} removed`:''}.${errors.length?' Skipped: '+errors.join(' '):''}`; UI.csv.err=!!errors.length;
 }
-function backupJSON(){ return JSON.stringify({app:'house-hub',version:1,exported:new Date().toISOString(),meta:S.meta,life:S.life||{},rooms:S.rooms,tasks:S.tasks,points:S.points,items:S.items,boards:S.boards,circuits:S.circuits,furniture:S.furniture},null,2); }
+function backupJSON(){ return JSON.stringify({app:'house-hub',version:1,exported:new Date().toISOString(),meta:S.meta,life:S.life||{},bills:S.bills||{},rooms:S.rooms,tasks:S.tasks,points:S.points,items:S.items,boards:S.boards,circuits:S.circuits,furniture:S.furniture},null,2); }
 function restoreBackup(d){
   for(const col of ['rooms','tasks','points','items','boards','circuits','furniture']){ if(!d[col]&&['boards','circuits','furniture'].includes(col)) continue; const keep=d[col]||{}; for(const id of Object.keys(S[col])) if(!keep[id]) store.del(col,id); for(const [id,v] of Object.entries(keep)) store.put(col,id,v); }
   if(d.meta) store.put('meta','house',{...d.meta});
   if(d.life) store.put('meta','life',{...d.life});
+  if(d.bills) store.put('meta','bills',{...d.bills});
 }
 function deleteRoom(id){ store.del('rooms',id); furnList().filter(f=>f.roomId===id).forEach(f=>store.del('furniture',f.id)); boardList().filter(b=>b.roomId===id).forEach(b=>{const n=clone(S.boards[b.id]); n.roomId=''; delete n.x; delete n.y; store.put('boards',b.id,n);}); taskList().filter(x=>x.roomId===id).forEach(x=>{const n=clone(S.tasks[x.id]); n.roomId=''; saveTask(x.id,n);}); pointList().filter(p=>p.roomId===id).forEach(p=>store.del('points',p.id)); itemList().filter(x=>x.roomId===id).forEach(x=>{const n=clone(S.items[x.id]); n.roomId=''; store.put('items',x.id,n);}); }
 
@@ -3167,8 +3175,86 @@ function whereToBuyHTML(it){ const q=(it.name||'').trim(); if(!q) return '';
 async function wtbAsk(it,out){ out.style.display=''; out.textContent='Thinking…';
   try{ const r=await CAP.sample.text(`A homeowner in Malta wants to buy: "${it.name}" (category: ${CAT[it.category]?.label||it.category}${it.roomId?', for the '+roomName(it.roomId):''}). In under 90 words: what to check or measure before buying (sizes, ratings, standards), and which kinds of shops in Malta usually stock it. Plain text, no headings.`,{modelTier:'default'}); out.textContent=String(r||'').trim(); }
   catch(e){ out.textContent=aiErr(e); } }
+/* ---------- Bills (water & electricity) ---------- */
+const billList=()=>Object.entries((S.bills||{}).list||{}).map(([id,b])=>({id,...b})).sort((a,b)=>(b.to||b.issued||'').localeCompare(a.to||a.issued||''));
+const saveBills=list=>{ S.bills={list}; store.put('meta','bills',{list}); };
+const bDays=b=>b.from&&b.to?Math.max(1,Math.round((toDate(b.to)-toDate(b.from))/864e5)+1):null;
+const num=v=>v===''||v==null||isNaN(+v)?null:+v;
+async function pdfText(file){ const lib=await import('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.0.379/pdf.min.mjs'); lib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.0.379/pdf.worker.min.mjs';
+  const doc=await lib.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise; let out=''; for(let i=1;i<=Math.min(doc.numPages,6);i++){ const p=await doc.getPage(i); const tc=await p.getTextContent(); let lastY=null; for(const it of tc.items){ const y=it.transform?Math.round(it.transform[5]):0; out+=(lastY!=null&&Math.abs(y-lastY)>3?'\n':' ')+it.str; lastY=y; } out+='\n'; } return out; }
+function parseBill(text){ const t=text.replace(/ /g,' '); const o={};
+  const ds=[...t.matchAll(/\b(\d{1,2})[\/.\-](\d{1,2})[\/.\-](20\d{2}|\d{2})\b/g)].map(m=>{ const y=m[3].length===2?'20'+m[3]:m[3]; return `${y}-${String(m[2]).padStart(2,'0')}-${String(m[1]).padStart(2,'0')}`; }).filter(d=>!isNaN(toDate(d)));
+  const uniq=[...new Set(ds)].sort(); let best=null; for(let i=0;i<uniq.length;i++) for(let j=i+1;j<uniq.length;j++){ const g=(toDate(uniq[j])-toDate(uniq[i]))/864e5; if(g>=25&&g<=125&&(!best||uniq[j]>best[1]||(uniq[j]===best[1]&&g>best[2]))) best=[uniq[i],uniq[j],g]; }
+  if(best){ o.from=best[0]; o.to=best[1]; } if(uniq.length) o.issued=uniq[uniq.length-1];
+  const D='(\\d{1,2}[\\/.\\-]\\d{1,2}[\\/.\\-](?:20\\d{2}|\\d{2}))'; const iso2=x=>{ const m=x.match(/(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d+)/); const y=m[3].length===2?'20'+m[3]:m[3]; return `${y}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`; };
+  const pm=t.match(new RegExp('(?:period|from)[^\\d\\n]{0,25}'+D+'\\s*(?:to|-|–|till|until)\\s*'+D,'i')); if(pm){ o.from=iso2(pm[1]); o.to=iso2(pm[2]); }
+  const im=t.match(new RegExp('(?:bill|invoice|issue)\\s*date[^\\d\\n]{0,12}'+D,'i')); if(im) o.issued=iso2(im[1]);
+  const money=s=>+String(s).replace(/,/g,'');
+  const kwh=[...t.matchAll(/([\d,]+(?:\.\d+)?)\s*kwh/gi)].map(m=>money(m[1])).filter(v=>v>0&&v<50000); if(kwh.length) o.kwh=Math.max(...kwh);
+  const m3=[...t.matchAll(/([\d,]+(?:\.\d+)?)\s*(?:m3|m³|cubic\s*met)/gi)].map(m=>money(m[1])).filter(v=>v>0&&v<5000); if(m3.length) o.m3=Math.max(...m3);
+  const tot=[...t.matchAll(/(?:total(?:\s+amount)?(?:\s+due|\s+payable)?|amount\s+due|to\s+pay)[^\d€\n]{0,40}€?\s*([\d,]+\.\d{2})/gi)].map(m=>money(m[1])); if(tot.length) o.total=Math.max(...tot);
+  const sec=(re)=>{ const m=t.match(new RegExp(re+'[^€\\d\\n]{0,60}€?\\s*([\\d,]+\\.\\d{2})','i')); return m?money(m[1]):null; };
+  const e=sec('electricity\\s*(?:charges|total|sub-?total)?'), w=sec('water\\s*(?:charges|total|sub-?total)?'); if(e!=null) o.elec=e; if(w!=null) o.water=w;
+  return o; }
+async function aiBill(text){ if(!CAP.sample) return null; try{ const out=await CAP.sample.json(`This is the text of a Maltese ARMS water and electricity bill. Return only JSON with these keys (null if not found): {"from":"YYYY-MM-DD start of billing period","to":"YYYY-MM-DD end of billing period","issued":"YYYY-MM-DD","kwh":electricity units used in kWh (number),"m3":water used in cubic metres (number),"elec":electricity charges in euro including VAT (number),"water":water charges in euro including VAT (number),"total":total amount for this bill in euro (number),"estimated":true if the readings are estimated}.\n\n"""${text.slice(0,12000)}"""`,{modelTier:'default'}); return out&&typeof out==='object'?out:null; }catch(_){ return null; } }
+async function storeBillFile(file){ try{ if(CAP.assets){ const a=await CAP.assets.upload(file); return {id:a.id,url:a.url,name:file.name}; }
+    if(gh.on&&gh.token){ const buf=new Uint8Array(await file.arrayBuffer()); let s=''; for(let i=0;i<buf.length;i+=0x8000) s+=String.fromCharCode.apply(null,buf.subarray(i,i+0x8000));
+      const path='bills/'+todayISO()+'-'+Date.now().toString(36)+'-'+file.name.replace(/[^\w.\-]+/g,'_'); const r=await gh.api(path,{method:'PUT',body:JSON.stringify({message:'Add bill '+file.name,content:btoa(s)})}); if(r.ok) return {gh:path,name:file.name}; } }catch(e){ console.error(e); } return null; }
+async function openBillFile(f){ if(f.url||f.id){ window.open(f.url||('/_blob/'+f.id),'_blank','noopener'); return; }
+  if(f.gh){ const w=window.open('','_blank'); try{ const r=await gh.api(f.gh,{headers:{Accept:'application/vnd.github.raw'}}); const b=await r.blob(); const u=URL.createObjectURL(new Blob([b],{type:/\.pdf$/i.test(f.name)?'application/pdf':b.type})); if(w) w.location=u; else location.href=u; }catch(e){ if(w) w.close(); toast('Could not open the file. Check your GitHub connection in Setup.'); } } }
+async function addBillFiles(files){ const st=$('#billMsg'); let n=0;
+  for(const f of files){ n++; if(st) st.textContent=`Reading ${f.name} (${n} of ${files.length})…`; let o={}; let text='';
+    if(/pdf$/i.test(f.type)||/\.pdf$/i.test(f.name)){ try{ text=await pdfText(f); o=parseBill(text); const ai=await aiBill(text); if(ai) for(const [k,v] of Object.entries(ai)) if(v!=null&&v!=='') o[k]=v; }catch(e){ console.error(e); } }
+    const file=await storeBillFile(f);
+    const list={...((S.bills||{}).list||{})}; const id=uid('b'); list[id]={...o,file,check:true,added:Date.now(),src:f.name}; saveBills(list); }
+  if(st) st.textContent=''; toast(`Added ${files.length} bill${files.length>1?'s':''}. Check the highlighted ones.`); render(); }
+function openBill(id){ const b=id?{...((S.bills||{}).list||{})[id]}:{}; const ov=document.createElement('div'); ov.className='overlay';
+  const F=(k,l,type='number',step='0.01')=>`<label class="f">${l}<input data-bf="${k}" type="${type}" ${type==='number'?`step="${step}" min="0"`:''} value="${esc(b[k]??'')}"></label>`;
+  ov.innerHTML=`<form class="modal" style="width:min(520px,100%)"><h2>${id?'Bill':'Add a bill'}</h2>${b.check?'<p class="muted" style="margin:0;font-size:12.5px">Read from the file. Please check the numbers against the bill, then Save.</p>':''}
+   <div class="grid2">${F('from','Period from','date')}${F('to','Period to','date')}</div>
+   <div class="grid2">${F('elec','Electricity (€)')}${F('kwh','Electricity used (kWh)','number','1')}</div>
+   <div class="grid2">${F('water','Water (€)')}${F('m3','Water used (m³)','number','0.1')}</div>
+   <div class="grid2">${F('total','Total of the bill (€)')}${F('issued','Bill date','date')}</div>
+   <label style="display:flex;gap:8px;align-items:center;font-size:13px"><input type="checkbox" data-bf="estimated" ${b.estimated?'checked':''}> Estimated reading</label>
+   ${b.file?`<button class="btn small" type="button" id="bfOpen">Open the bill file ↗</button>`:''}
+   <div class="row-end">${id?'<button class="btn danger" type="button" id="bfDel">Delete</button>':'<span></span>'}<span style="display:flex;gap:8px"><button class="btn" type="button" id="bfX">Cancel</button><button class="btn primary" type="submit">Save</button></span></div></form>`;
+  document.body.appendChild(ov); const close=()=>ov.remove();
+  ov.addEventListener('click',e=>{ const t=e.target; if(t===ov||t.id==='bfX') close(); if(t.id==='bfOpen') openBillFile(b.file);
+    if(t.id==='bfDel'){ if(t.dataset.sure){ const l={...S.bills.list}; delete l[id]; saveBills(l); close(); render(); } else { t.dataset.sure='1'; t.textContent='Tap again to delete'; } } });
+  ov.addEventListener('submit',e=>{ e.preventDefault(); const n={...b}; ov.querySelectorAll('[data-bf]').forEach(i=>{ const k=i.dataset.bf; n[k]=i.type==='checkbox'?i.checked:i.type==='date'?i.value:num(i.value); });
+    if(n.total==null&&(n.elec!=null||n.water!=null)) n.total=Math.round(((n.elec||0)+(n.water||0))*100)/100; delete n.check;
+    const l={...((S.bills||{}).list||{})}; l[id||uid('b')]=n; saveBills(l); close(); render(); }); }
+function billStats(){ const L=billList().filter(b=>b.to&&b.from); const t=todayISO(); const y1=addDays(t,-365), y2=addDays(t,-730);
+  const inWin=(b,a,z)=>b.to>a&&b.to<=z; const sum=(arr,k)=>arr.reduce((s,b)=>s+(num(b[k])||0),0);
+  const last=L.filter(b=>inWin(b,y1,t)), prev=L.filter(b=>inWin(b,y2,y1)); const days=arr=>arr.reduce((s,b)=>s+(bDays(b)||0),0);
+  const tot=b=>num(b.total)??((num(b.elec)||0)+(num(b.water)||0));
+  const lastTot=last.reduce((s,b)=>s+tot(b),0), prevTot=prev.reduce((s,b)=>s+tot(b),0); const D=days(last);
+  return {L,last,prev,lastTot,prevTot,elec:sum(last,'elec'),water:sum(last,'water'),perMonth:D?lastTot/D*30.44:null,kwhDay:D?sum(last,'kwh')/D:null,lDay:D?sum(last,'m3')*1000/D:null,
+    eurKwh:sum(last,'kwh')?sum(last,'elec')/sum(last,'kwh'):null,change:prevTot&&lastTot?(lastTot-prevTot)/prevTot*100:null,tot}; }
+function billChart(L,kind){ const bs=[...L].filter(b=>b.to).sort((a,b)=>a.to.localeCompare(b.to)).slice(-12); if(!bs.length) return ''; const W=640,H=200,pl=46,pb=26,pt=10; const n=bs.length, bw=(W-pl-10)/n;
+  const vals=bs.map(b=>kind==='cost'?[num(b.elec)||0,num(b.water)||0]:[bDays(b)?(num(b.kwh)||0)/bDays(b):0,bDays(b)?(num(b.m3)||0)*1000/bDays(b)/50:0]);
+  const max=Math.max(1,...vals.map(v=>kind==='cost'?v[0]+v[1]:Math.max(v[0],v[1]))); const step=max>200?100:max>80?20:max>30?10:5; const top=Math.ceil(max/step)*step; const y=v=>H-pb-(v/top)*(H-pb-pt);
+  let g=''; for(let v=0;v<=top;v+=step) g+=`<line x1="${pl}" x2="${W-6}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${pl-6}" y="${y(v)+4}" text-anchor="end" font-size="12" fill="var(--muted)">${kind==='cost'?'€'+v:v}</text>`;
+  bs.forEach((b,i)=>{ const x=pl+i*bw+bw*.18, w=bw*.64; const [a,c]=vals[i]; const lbl=toDate(b.to).toLocaleDateString('en-GB',{month:'short',year:'2-digit'});
+    if(kind==='cost'){ g+=`<rect x="${x}" y="${y(a)}" width="${w}" height="${y(0)-y(a)}" fill="#e2a72e" rx="2"><title>Electricity €${a.toFixed(2)}</title></rect><rect x="${x}" y="${y(a+c)}" width="${w}" height="${y(a)-y(a+c)}" fill="#3a86c8" rx="2"><title>Water €${c.toFixed(2)}</title></rect>`; }
+    else { g+=`<rect x="${x}" y="${y(a)}" width="${w/2-1}" height="${y(0)-y(a)}" fill="#e2a72e" rx="2"><title>${a.toFixed(1)} kWh a day</title></rect><rect x="${x+w/2+1}" y="${y(c)}" width="${w/2-1}" height="${y(0)-y(c)}" fill="#3a86c8" rx="2"><title>${(c*50).toFixed(0)} litres a day</title></rect>`; }
+    g+=`<text x="${x+w/2}" y="${H-8}" text-anchor="middle" font-size="12" fill="var(--muted)">${lbl}</text>`; });
+  return `<svg viewBox="0 0 ${W} ${H}" class="bchart" role="img" aria-label="${kind==='cost'?'Cost per bill':'Daily use per bill'}">${g}</svg>`; }
+function renderBills(){ const st=billStats(); const L=billList(); const pct=v=>v==null?'':(v>0?'+':'')+v.toFixed(0)+'%';
+  $('#main').innerHTML=`<div class="page bpage">
+   <div class="bsum"><div class="bsum-top"><div><span class="k">Water & electricity, last 12 months</span><span class="v num">${eur(st.lastTot)}</span></div>
+     <span style="display:flex;gap:6px"><label class="btn primary" for="billFiles">+ Upload bills</label><input id="billFiles" type="file" accept="application/pdf,image/*" multiple hidden><button class="btn" type="button" id="billManual">Enter one</button></span></div>
+     <div class="bleg"><span><i style="background:#e2a72e"></i>Electricity <b class="num">${eur(st.elec)}</b></span><span><i style="background:#3a86c8"></i>Water <b class="num">${eur(st.water)}</b></span>${st.change!=null?`<span>vs the year before <b class="${st.change>0?'late':''}">${pct(st.change)}</b></span>`:''}</div>
+     <div class="kpis"><div><span>Per month</span><b class="num">${st.perMonth!=null?eur(st.perMonth):'—'}</b></div><div><span>Electricity a day</span><b class="num">${st.kwhDay!=null?st.kwhDay.toFixed(1)+' kWh':'—'}</b></div><div><span>Water a day</span><b class="num">${st.lDay!=null?Math.round(st.lDay)+' L':'—'}</b></div><div><span>Avg price</span><b class="num">${st.eurKwh!=null?'€'+st.eurKwh.toFixed(3)+'/kWh':'—'}</b></div></div>
+     <div class="muted" id="billMsg" style="font-size:12.5px"></div></div>
+   ${L.length?`<div class="bsum"><span class="k">Cost per bill</span>${billChart(L,'cost')}<span class="k">Use per day <span class="muted" style="text-transform:none;letter-spacing:0">(kWh · water in 50 L units)</span></span>${billChart(L,'use')}</div>`:''}
+   <details class="bgrp" data-fold="bills" ${foldOpen('bills',true)}><summary><span>All bills <i class="muted">${L.length}</i></span></summary>
+    ${L.map(b=>`<div class="bi${b.check?' bcheck':''}" data-bill="${b.id}"><div class="bi-t"><b>${b.from&&b.to?`${fmtD(b.from)} – ${fmtD(b.to)}`:esc(b.src||'Bill')}</b><span>${[b.kwh!=null?b.kwh+' kWh':'',b.m3!=null?b.m3+' m³':'',b.estimated?'estimated':'',b.check?'check the numbers':'',b.file?'📄':''].filter(Boolean).join(' · ')}</span></div><div class="bi-r"><b class="num">${st.tot(b)?eur(st.tot(b)):'—'}</b>${b.elec!=null||b.water!=null?`<span class="num">⚡${eur(num(b.elec)||0)} · 💧${eur(num(b.water)||0)}</span>`:''}</div><span></span></div>`).join('')||'<div class="empty" style="padding:14px">No bills yet. Upload your ARMS bill PDFs (you can pick several at once) and the app reads the period, cost and units from each.</div>'}
+   </details>
+   <p class="muted" style="font-size:12px;margin:0">Bills are read automatically, so always check the numbers. ${CAP.sample?'Claude reads each bill; ':'Quick reading works best on PDF bills; '}photos of paper bills are stored but need the numbers typed in.</p>
+  </div>`; }
 /* ---------- Routing ---------- */
-const VIEWS=['house','walk','tasks','timeline','plans','electrical','budget','life','dump','setup'];
+const VIEWS=['house','walk','tasks','timeline','plans','electrical','budget','life','bills','dump','setup'];
 function go(v){ UI.lastIn=UI.lastIn||{}; UI.lastIn[groupOf(v).key]=v; disarm(); if(v!=='plans'){ UI.selExpanded=false; UI.planSel=null; UI.furnSel=null; } UI.view=v; document.body.dataset.view=v; if(location.hash!=='#'+v) history.replaceState(null,'','#'+v); const a=document.activeElement; a&&a.blur&&a.blur(); deferred=false; $('#main').innerHTML=''; render(); }
 window.addEventListener('hashchange',()=>{ const h=location.hash.slice(1); if(VIEWS.includes(h)&&h!==UI.view) go(h); });
 window.addEventListener('resize',()=>{ if(UI.view==='house'&&UI.dim==='3d'){ UI.zoom=null; build3D(); } });
@@ -3202,6 +3288,8 @@ document.addEventListener('click',e=>{ if(UI.view!=='walk') return; const t=e.ta
 });
 document.addEventListener('input',e=>{ if(e.target.id==='wBright'){ WK.bright=+e.target.value; wkSave(); if(W3){ W3.renderer.toneMappingExposure=WK.bright; W3.draw(); } } });
 window.addEventListener('resize',()=>{ if(UI.view==='walk'){ const wp=$('.walkp'); if(wp){ const nv=$('nav.tabs'); const nh=nv&&getComputedStyle(nv).position==='fixed'?nv.offsetHeight:0; wp.style.height=Math.max(320,innerHeight-wp.getBoundingClientRect().top-nh)+'px'; } } });
+document.addEventListener('click',e=>{ if(UI.view!=='bills') return; const t=e.target; if(t.closest('#billManual')){ openBill(null); return; } const b=t.closest('[data-bill]'); if(b){ openBill(b.dataset.bill); } });
+document.addEventListener('change',e=>{ if(e.target.id==='billFiles'&&e.target.files.length){ addBillFiles([...e.target.files]); } });
 /* ---------- Boot ---------- */
 (async function boot(){
   const h=location.hash.slice(1); if(VIEWS.includes(h)) UI.view=h; document.body.dataset.view=UI.view;
@@ -3216,6 +3304,7 @@ window.addEventListener('resize',()=>{ if(UI.view==='walk'){ const wp=$('.walkp'
   store.watch('furniture',o=>{S.furniture=o; scheduleRender();});
   store.watchDoc('meta/house',m=>{ if(m) S.meta={...S.meta,...m}; scheduleRender(); });
   store.watchDoc('meta/life',m=>{ S.life=m||{}; scheduleRender(); });
+  store.watchDoc('meta/bills',m=>{ S.bills=m||{}; scheduleRender(); });
   window.HUB={S,store,UI,gh};
   try{ const nv=$('nav.tabs'); new ResizeObserver(()=>{ const fixed=getComputedStyle(nv).position==='fixed'; document.documentElement.style.setProperty('--navh',(fixed?nv.offsetHeight:0)+'px'); }).observe(nv); }catch(_){}
   // tap anywhere outside the bubble to close it
