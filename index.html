@@ -541,8 +541,34 @@ details.bgrp>summary i{font-style:normal;font-weight:500;font-size:12px}
   .eplan-grid{grid-template-columns:1fr}.eplan-svg{height:52vh}.circ-chips{max-height:none;flex-direction:row;flex-wrap:wrap}.cchip{grid-template-columns:12px auto auto}.cchip .muted{display:none}
   .checks-wrap{position:static}.checks-wrap details.fold{max-height:none}
   .card{padding:12px}
-  .btbl th:nth-child(3),.btbl td:nth-child(3),.btbl th:nth-child(4),.btbl td:nth-child(4){display:none}
-  #main .btbl tr[data-circ] td:nth-child(5),#main .btbl tr[data-circ] td:nth-child(6),#main .btbl tr[data-circ] td:nth-child(8){display:none}
+  /* tables become stacked cards on phones */
+  .prop-tbl,.btbl,.rtbl,.prop-tbl tbody,.btbl tbody,.rtbl tbody{display:block;width:100%;border:0;background:transparent}
+  .prop-tbl thead,.btbl thead,.rtbl thead{display:none}
+  .prop-tbl tr,.btbl tr,.rtbl tr{display:grid;gap:8px 10px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:8px}
+  .prop-tbl td,.btbl td,.rtbl td{display:flex;flex-direction:column;gap:3px;padding:0!important;border:0!important;min-width:0;text-align:left!important;white-space:normal!important;background:transparent!important}
+  .prop-tbl td[data-label]:not([data-label=""])::before,.btbl td[data-label]:not([data-label=""])::before,.rtbl td[data-label]:not([data-label=""])::before{content:attr(data-label);font:600 10.5px var(--body);letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
+  .prop-tbl .inp,.rtbl .inp,.rtbl input[type=number],.rtbl input[type=text]{width:100%;min-width:0}
+  .tbl-wrap{overflow:visible;border:0;background:transparent}
+  /* brain dump */
+  .prop-tbl tr{grid-template-columns:28px 1fr 1fr}
+  .prop-tbl td:nth-child(1){grid-row:1/span 4;padding-top:20px!important}
+  .prop-tbl td:nth-child(1)::before{display:none}
+  .prop-tbl td:nth-child(3){grid-column:2/4;grid-row:1}
+  .prop-tbl td:nth-child(2){grid-column:2;grid-row:2}.prop-tbl td:nth-child(4){grid-column:3;grid-row:2}
+  .prop-tbl td:nth-child(5){grid-column:2/4;grid-row:3}
+  .prop-tbl td:nth-child(6){grid-column:2;grid-row:4}.prop-tbl td:nth-child(7){grid-column:3;grid-row:4}
+  .prop-tbl td[colspan]{grid-column:2/4!important}
+  .prop-tbl td[colspan]::before{display:none}
+  /* circuit schedule */
+  .btbl tr[data-circ]{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .btbl tr[data-circ] td:nth-child(2){grid-column:2/4;grid-row:1}
+  .btbl tr[data-circ] td:nth-child(9){grid-column:1/4;flex-direction:row;flex-wrap:wrap;align-items:center}
+  .btbl tr[data-circ] td:nth-child(9)::before{width:100%}
+  /* setup rooms and openings */
+  .rtbl tr{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .rtbl td:first-child{grid-column:1/5}
+  .rtbl tr td:last-child{grid-column:1/5;flex-direction:row;gap:8px}
+  .rtbl tr td:last-child::before{display:none}
   .tiles{gap:8px}.tile{padding:10px}.tile .v{font-size:21px}
   .budget-grid{gap:10px}
   .overlay{align-items:flex-end;padding:0}
@@ -595,7 +621,7 @@ document.addEventListener('wheel',e=>{ if(e.ctrlKey&&!e.target.closest(ZOOM_OK))
 document.addEventListener('keydown',e=>{ if((e.ctrlKey||e.metaKey)&&['+','=','-','0'].includes(e.key)) e.preventDefault(); });
 document.addEventListener('touchmove',e=>{ if(e.touches&&e.touches.length>1&&!e.target.closest(ZOOM_OK)) e.preventDefault(); },{passive:false});
 /* ---------- Constants ---------- */
-const APP_VERSION='2026-12-07.8';
+const APP_VERSION='2026-12-07.9';
 const SECTORS=[
   {key:'walls',label:'Plastering & wall works',color:'#a47a45'},
   {key:'electrical',label:'Electrical',color:'#d29500'},
@@ -1300,6 +1326,8 @@ const bubble={el:null,on:null,
 };
 function dismissBubble(){ if(UI.armed==='plansel'){ UI.planSel=null; UI.furnSel=null; UI.selExpanded=false; disarm(); if(UI.view==='plans') renderPlans(); return; } disarm(); }
 document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='hidden'&&UI.armed&&UI.armed!=='plansel') disarm(); });
+function labelTables(){ document.querySelectorAll('table.prop-tbl,table.btbl,table.rtbl').forEach(t=>{ const hs=[...t.querySelectorAll('thead th')].map(th=>th.textContent.trim()); t.querySelectorAll('tbody tr').forEach(tr=>{ let i=0; for(const td of tr.children){ if(td.dataset.label==null) td.dataset.label=hs[i]||''; i+=td.colSpan||1; } }); }); }
+new MutationObserver(()=>{ cancelAnimationFrame(labelTables._r); labelTables._r=requestAnimationFrame(labelTables); }).observe(document.documentElement,{childList:true,subtree:true});
 function disarm(){ UI.armed=null; bubble.hide(); document.querySelectorAll('.armed').forEach(e=>e.classList.remove('armed')); }
 function twoTap(key,el,info,open){
   if(UI.armed===key){ disarm(); open(); return; }
