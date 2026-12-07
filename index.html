@@ -272,6 +272,7 @@ textarea{resize:vertical}
 .csv{font:12px/1.4 var(--mono);width:100%;min-height:110px;border:1px solid var(--line);border-radius:8px;background:var(--paper);padding:8px}
 
 /* Update bar */
+#updBar .x{border:0;background:transparent;color:inherit;opacity:.6;font-size:14px;padding:4px 6px}
 #updBar{position:fixed;top:calc(10px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:60;display:flex;gap:10px;align-items:center;background:var(--ink);color:var(--panel);padding:8px 8px 8px 14px;border-radius:999px;box-shadow:0 8px 24px rgba(0,0,0,.3);font-size:13px;max-width:calc(100vw - 24px)}
 /* Deliberate editing */
 #bubble{position:fixed;left:50%;bottom:18px;transform:translate(-50%,140%);display:flex;align-items:center;gap:10px;max-width:min(540px,calc(100vw - 24px));background:var(--ink);color:var(--panel);border-radius:999px;padding:7px 7px 7px 14px;box-shadow:0 10px 30px rgba(0,0,0,.3);z-index:48;font-size:13px;cursor:pointer;transition:transform .18s ease;opacity:.98}
@@ -520,7 +521,7 @@ document.addEventListener('wheel',e=>{ if(e.ctrlKey&&!e.target.closest(ZOOM_OK))
 document.addEventListener('keydown',e=>{ if((e.ctrlKey||e.metaKey)&&['+','=','-','0'].includes(e.key)) e.preventDefault(); });
 document.addEventListener('touchmove',e=>{ if(e.touches&&e.touches.length>1&&!e.target.closest(ZOOM_OK)) e.preventDefault(); },{passive:false});
 /* ---------- Constants ---------- */
-const APP_VERSION='2026-12-07.1';
+const APP_VERSION='2026-12-07.2';
 const SECTORS=[
   {key:'walls',label:'Plastering & wall works',color:'#a47a45'},
   {key:'electrical',label:'Electrical',color:'#d29500'},
@@ -1751,6 +1752,7 @@ async function buildPDF(discs,lvls){
 
 /* ---------- Extra event handlers ---------- */
 function handleExtraClick(t,e){
+  if(t.closest('#updCheck')){ checkForUpdate(true); return true; }
   if(t.closest('#ghNow')){ (gh.pending?gh.push():gh.pull()).then(()=>toast(gh.err||'Synced.')); return true; }
   if(t.closest('#ghOff')){ if(t.dataset.sure){ gh.setCfg({repo:gh.repo}); try{ localStorage.removeItem('hh-gh-cache'); }catch(_){} location.reload(); } else { t.dataset.sure='1'; t.textContent='Click again to remove'; } return true; }
   const mc=t.closest('[data-mcol]'); if(mc){ UI.mcol=mc.dataset.mcol; renderTasks(); return true; }
@@ -2385,7 +2387,7 @@ function syncSetupHTML(){
   if(gh.on) return `<section><span class="step">SYNC</span><h2>GitHub sync</h2>
     <p class="muted" style="margin:0;font-size:12.5px">This copy saves to <b class="mono">${esc(gh.repo)}</b> (file sync/github.json) a few seconds after each change, and checks for changes from your other devices every minute. A scheduled task keeps it in step with the hub in Claude about once an hour; where the same item was changed in both, the newer change wins.</p>
     <div class="${gh.err?'warn-list':'okline'}" style="padding:0">${esc(gh.err||(gh.pending?'Saving…':gh.lastOk?'Last synced '+new Date(gh.lastOk).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}):'Not synced yet'))}</div>
-    <div class="muted" style="font-size:11.5px">App version ${APP_VERSION}</div>
+    <div class="muted" style="font-size:11.5px;display:flex;gap:10px;align-items:center">App version ${APP_VERSION} <button class="btn small" type="button" id="updCheck">Check for updates</button></div>
     <div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn small" type="button" id="ghNow">Sync now</button><button class="btn small danger" type="button" id="ghOff">Remove access key from this device</button></div></section>`;
   return `<section><span class="step">SYNC</span><h2>GitHub copy of the hub</h2>
     <p class="muted" style="margin:0;font-size:12.5px">A copy of this hub runs at <b class="mono">dudo199.github.io/house-hub</b> and saves to your private house-hub-data repo. A scheduled task syncs the two about once an hour; where the same item was changed in both, the newer change wins. AI features work only here in Claude.</p></section>`;
@@ -2393,9 +2395,21 @@ function syncSetupHTML(){
 
 
 /* ---------- Update check for the GitHub Pages copy (phones keep old copies of web pages) ---------- */
-async function checkForUpdate(){ if(window.claude||!/^https?:/.test(location.protocol)) return; try{ const r=await fetch('version.json?t='+Date.now(),{cache:'no-store'}); if(!r.ok) return; const {v}=await r.json(); if(v&&v!==APP_VERSION) showUpdate(v); }catch(_){} }
-function showUpdate(v){ if($('#updBar')) return; const b=document.createElement('div'); b.id='updBar'; b.innerHTML=`<span>A newer version of the hub is ready.</span><button class="btn small primary" type="button">Update now</button>`; b.querySelector('button').addEventListener('click',()=>{ location.replace(location.pathname+'?v='+encodeURIComponent(v)+location.hash); }); document.body.appendChild(b); }
+let updLast=0;
+async function checkForUpdate(manual){ if(window.claude||!/^https?:/.test(location.protocol)){ if(manual) toast('Updates come automatically in Claude.'); return; }
+  if(!manual&&Date.now()-updLast<20000) return; updLast=Date.now();
+  try{ const r=await fetch('version.json?t='+Date.now(),{cache:'no-store'}); if(!r.ok) throw 0; const {v}=await r.json();
+    if(v&&v!==APP_VERSION) showUpdate(v); else if(manual) toast('You have the latest version ('+APP_VERSION+').'); }
+  catch(_){ if(manual) toast('Could not check for updates. Are you online?'); } }
+async function applyUpdate(v){ const b=$('#updBar button'); if(b){ b.disabled=true; b.textContent='Updating…'; }
+  try{ if(gh.on&&gh.pending) await gh.push(); }catch(_){}
+  try{ await fetch(location.pathname+'?v='+encodeURIComponent(v),{cache:'reload'}); await fetch(location.pathname,{cache:'reload'}); }catch(_){}
+  location.replace(location.pathname+'?v='+encodeURIComponent(v)+'-'+Date.now().toString(36)+location.hash); }
+function showUpdate(v){ if($('#updBar')) return; const b=document.createElement('div'); b.id='updBar'; b.innerHTML=`<span>New version ready</span><button class="btn small primary" type="button">Update</button><button class="x" type="button" aria-label="Later">✕</button>`;
+  b.querySelector('.primary').addEventListener('click',()=>applyUpdate(v)); b.querySelector('.x').addEventListener('click',()=>b.remove()); document.body.appendChild(b); }
 document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible') checkForUpdate(); });
+window.addEventListener('pageshow',()=>checkForUpdate()); window.addEventListener('focus',()=>checkForUpdate()); window.addEventListener('online',()=>checkForUpdate());
+setInterval(()=>{ if(document.visibilityState==='visible') checkForUpdate(); },5*60*1000);
 setTimeout(checkForUpdate,3000);
 /* ---------- Routing ---------- */
 const VIEWS=['house','tasks','timeline','plans','electrical','budget','dump','setup'];
