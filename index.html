@@ -521,7 +521,7 @@ document.addEventListener('wheel',e=>{ if(e.ctrlKey&&!e.target.closest(ZOOM_OK))
 document.addEventListener('keydown',e=>{ if((e.ctrlKey||e.metaKey)&&['+','=','-','0'].includes(e.key)) e.preventDefault(); });
 document.addEventListener('touchmove',e=>{ if(e.touches&&e.touches.length>1&&!e.target.closest(ZOOM_OK)) e.preventDefault(); },{passive:false});
 /* ---------- Constants ---------- */
-const APP_VERSION='2026-12-07.2';
+const APP_VERSION='2026-12-07.3';
 const SECTORS=[
   {key:'walls',label:'Plastering & wall works',color:'#a47a45'},
   {key:'electrical',label:'Electrical',color:'#d29500'},
@@ -765,6 +765,7 @@ function renderHouse(){
           <details class="pop" id="viewOpts"><summary class="btn small">View ▾</summary><div class="pop-body">
             <label><input type="checkbox" id="furnTog"> Furniture</label>
             <label id="wallSeg"><input type="checkbox" id="wallFull"> Full-height walls</label>
+            <label id="explodeRow"><input type="checkbox" id="explodeTog"> Expand levels</label>
           </div></details>
         </div>
         <div id="stage"><div id="world"></div><div id="plan2d"></div>
@@ -776,7 +777,7 @@ function renderHouse(){
     bindStage();
   }
   $('#levelSeg').innerHTML=[['all','All'],[0,'Ground'],[1,'First'],[2,'Roof']].map(([k,l])=>`<button type="button" data-level="${k}" aria-pressed="${String(UI.level)===String(k)}">${l}</button>`).join('');
-  $('#layerSel').value=UI.layer; $('#wallFull').checked=!!UI.full; $('#furnTog').checked=UI.furn3d!==false; $('#dim3').setAttribute('aria-pressed',String(UI.dim==='3d')); $('#dim2').setAttribute('aria-pressed',String(UI.dim==='2d'));
+  $('#layerSel').value=UI.layer; $('#wallFull').checked=!!UI.full; $('#explodeTog').checked=!!UI.explode; $('#explodeRow').style.display=UI.level==='all'?'':'none'; $('#furnTog').checked=UI.furn3d!==false; $('#dim3').setAttribute('aria-pressed',String(UI.dim==='3d')); $('#dim2').setAttribute('aria-pressed',String(UI.dim==='2d'));
   $('#wallSeg').style.display=UI.dim==='2d'?'none':''; $('#stage').classList.toggle('flat',UI.dim==='2d');
   const hint=$('#stage .hint'); if(hint) hint.textContent=UI.dim==='2d'?'Tap a room to select it':(matchMedia('(pointer:coarse)').matches?'One finger turns · two fingers move · pinch zooms':'Drag to turn · right-drag or Shift-drag to move · scroll to zoom');
   $('#stage .zoom').style.display=UI.dim==='2d'?'none':'';
@@ -793,6 +794,9 @@ function houseBounds(){ const rs=roomList(); const fw=+S.meta.width||0, fd=+S.me
   const b={x0:Math.min(...rs.map(r=>r.x)),y0:Math.min(...rs.map(r=>r.y)),x1:Math.max(...rs.map(r=>r.x+r.w)),y1:Math.max(...rs.map(r=>r.y+r.d))};
   if(fw>0&&fd>0){ b.x0=Math.min(b.x0,0); b.y0=Math.min(b.y0,0); b.x1=Math.max(b.x1,fw); b.y1=Math.max(b.y1,fd); } return b; }
 function levelGap(){ return (3+(UI.level==='all'?4.2:0))*SCALE; }
+const SLAB=0.25; // floor slab thickness (m) between storeys
+function lvZ(i){ if(UI.level!=='all') return 0; if(UI.explode) return i*levelGap(); let z=0; for(let k=0;k<i;k++) z+=((+(S.meta.heights||[])[k]||2.7)+SLAB)*SCALE; return z; }
+function stackH(){ return UI.level==='all'?lvZ(2):0; }
 function build3D(){
   const world=$('#world'); if(!world) return;
   const b=houseBounds(); const W=(b.x1-b.x0)*SCALE, D=(b.y1-b.y0)*SCALE;
@@ -802,7 +806,7 @@ function build3D(){
   const showSec=UI.layer==='electrical'?['electrical','lighting']:UI.layer==='plumbing'?['plumbing']:[];
   let html='';
   levels.forEach((lv,i)=>{
-    const z=i*levelGap();
+    const z=lvZ(i);
     html+=`<div class="lvl" style="transform:translateZ(${z}px);width:${W}px;height:${D}px">`;
     html+=`<div class="lvl-label" style="left:${W+14}px;top:${D/2-8}px">${LEVELS[lv].toUpperCase()}</div>`;
     if(lv===levels[0]) html+=`<div class="lvl-label" style="left:0;top:-30px;width:${W}px;text-align:center">STREET ↑ FRONT</div>`;
@@ -827,10 +831,10 @@ function build3D(){
     html+='</div>';
   });
   world.innerHTML=html;
-  if(UI.zoom==null){ const st=$('#stage').getBoundingClientRect(); const fit=Math.min(st.width*.82/Math.hypot(W,D), st.height*.8/(Math.hypot(W,D)*Math.cos(UI.tilt*Math.PI/180)+(levels.length-1)*levelGap()*Math.sin(UI.tilt*Math.PI/180)+60)); UI.zoom=Math.max(.35,Math.min(2.2,(fit||1)*1.3)); }
+  if(UI.zoom==null){ const st=$('#stage').getBoundingClientRect(); const fit=Math.min(st.width*.82/Math.hypot(W,D), st.height*.8/(Math.hypot(W,D)*Math.cos(UI.tilt*Math.PI/180)+stackH()*Math.sin(UI.tilt*Math.PI/180)+60)); UI.zoom=Math.max(.35,Math.min(2.2,(fit||1)*1.3)); }
   applyCam();
 }
-function applyCam(){ const w=$('#world'); if(!w) return; const n=UI.level==='all'?3:1; const zc=(n-1)*levelGap()/2+40;
+function applyCam(){ const w=$('#world'); if(!w) return; const zc=stackH()/2+40;
   w.style.transform=`translate(${UI.panX||0}px, ${UI.panY||0}px) scale(${UI.zoom}) rotateX(${UI.tilt}deg) rotateZ(${UI.spin}deg) translateZ(${-zc}px)`; }
 function bindStage(){
   const st=$('#stage'); const P=new Map(); let g=null; UI._dragged=false;
@@ -1277,6 +1281,7 @@ document.addEventListener('change',e=>{
   if(t.id==='tlTarget'){ saveMeta({target:t.value}); return; }
   if(t.id==='tlDays'){ saveMeta({daysPerWeek:Math.max(1,Math.min(7,Number(t.value)||3))}); return; }
   if(t.id==='layerSel'){ UI.layer=t.value; renderHouse(); return; }
+  if(t.id==='explodeTog'){ UI.explode=t.checked; UI.zoom=null; renderHouse(); return; }
   if(t.id==='wallFull'){ UI.full=t.checked; renderHouse(); return; }
   if(t.id==='furnTog'){ UI.furn3d=t.checked; renderHouse(); return; }
   if(t.dataset.player){ UI.planLayers[t.dataset.player]=t.checked; renderPlans(); return; }
