@@ -496,6 +496,7 @@ details.bgrp>summary i{font-style:normal;font-weight:500;font-size:12px}
 @media (max-width:760px){
   input,select,textarea,.inp{font-size:16px!important}
   body{display:block;overflow:auto;padding-bottom:calc(70px + env(safe-area-inset-bottom))}
+  #main::after{content:"";display:block;height:calc(84px + env(safe-area-inset-bottom))}
   .subnav{position:sticky;top:var(--toph,52px);z-index:29;padding:6px 12px}
   .tsel span{display:none}
   .top{position:sticky;top:0;z-index:30;padding:calc(8px + env(safe-area-inset-top)) 14px 8px;gap:10px;flex-wrap:nowrap;box-shadow:0 1px 0 var(--line)}
@@ -594,7 +595,7 @@ document.addEventListener('wheel',e=>{ if(e.ctrlKey&&!e.target.closest(ZOOM_OK))
 document.addEventListener('keydown',e=>{ if((e.ctrlKey||e.metaKey)&&['+','=','-','0'].includes(e.key)) e.preventDefault(); });
 document.addEventListener('touchmove',e=>{ if(e.touches&&e.touches.length>1&&!e.target.closest(ZOOM_OK)) e.preventDefault(); },{passive:false});
 /* ---------- Constants ---------- */
-const APP_VERSION='2026-12-07.7';
+const APP_VERSION='2026-12-07.8';
 const SECTORS=[
   {key:'walls',label:'Plastering & wall works',color:'#a47a45'},
   {key:'electrical',label:'Electrical',color:'#d29500'},
