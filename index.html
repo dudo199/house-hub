@@ -367,6 +367,7 @@ details.bgrp .tbl-wrap{overflow-x:auto}
 .kpis div{background:var(--paper);border-radius:10px;padding:8px 10px;display:flex;flex-direction:column}.kpis span{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;font-weight:600}.kpis b{font-size:15px}
 .bchart{width:100%;height:auto;display:block}
 .bi.bcheck{background:color-mix(in srgb,var(--warn) 12%,transparent)}
+.bsort{width:auto;font-size:12.5px;padding:4px 8px}
 .bsum .k{font:600 11px var(--body);letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
 @media (max-width:760px){ .kpis{grid-template-columns:repeat(2,minmax(0,1fr))} }
 /* Daily life */
@@ -688,7 +689,7 @@ document.addEventListener('wheel',e=>{ if(e.ctrlKey&&!e.target.closest(ZOOM_OK))
 document.addEventListener('keydown',e=>{ if((e.ctrlKey||e.metaKey)&&['+','=','-','0'].includes(e.key)) e.preventDefault(); });
 document.addEventListener('touchmove',e=>{ if(e.touches&&e.touches.length>1&&!e.target.closest(ZOOM_OK)) e.preventDefault(); },{passive:false});
 /* ---------- Constants ---------- */
-const APP_VERSION='2026-12-07.27';
+const APP_VERSION='2026-12-07.28';
 const SECTORS=[
   {key:'walls',label:'Plastering & wall works',color:'#a47a45'},
   {key:'electrical',label:'Electrical',color:'#d29500'},
@@ -3308,7 +3309,7 @@ const BILL_FIELDS=[['elec','Electricity',[['elecSvc','Service charge'],['elecCon
 function openBill(id){ const b=id?{...((S.bills||{}).list||{})[id]}:{}; const ov=document.createElement('div'); ov.className='overlay';
   const F=(k,l,type='number',step='0.01')=>`<label class="f">${l}<input data-bf="${k}" type="${type}" ${type==='number'?`step="${step}"`:''} value="${esc(b[k]??'')}"></label>`;
   const T=(k,l)=>`<label class="f">${l}<select data-bf="${k}"><option value="">—</option>${[['A','Actual (A)'],['C','Your reading (C)'],['E','Estimated (E)'],['N','Not read (N)'],['R','Revised (R)']].map(([v,t])=>`<option value="${v}" ${b[k]===v?'selected':''}>${t}</option>`).join('')}</select></label>`;
-  ov.innerHTML=`<form class="modal" style="width:min(560px,100%)"><h2>${id?'Bill':'Add a bill'}</h2>${b.check?'<p class="muted" style="margin:0;font-size:12.5px">Read from the file. Please check the numbers against the bill, then Save.</p>':''}
+  ov.innerHTML=`<form class="modal" style="width:min(560px,100%)"><h2>${id?esc(billName(b)):'Add a bill'}</h2>${b.added?`<p class="muted" style="margin:0;font-size:12px">Uploaded ${upTime(b)}</p>`:''}${b.check?'<p class="muted" style="margin:0;font-size:12.5px">Read from the file. Please check the numbers against the bill, then Save.</p>':''}
    <div class="grid2">${F('from','Period from','date')}${F('to','Period to','date')}</div>
    <div class="grid2">${F('total','Total for this period (€)')}${F('issued','Invoice date','date')}</div>
    <div class="grid2">${F('elec','Electricity total (€)')}${F('water','Water total (€)')}</div>
@@ -3355,7 +3356,10 @@ function billChart(L,kind){ const bs=[...L].filter(b=>b.to).sort((a,b)=>a.to.loc
     else { g+=`<rect x="${x}" y="${y(a)}" width="${w/2-1}" height="${y(0)-y(a)}" fill="#e2a72e" rx="2"><title>${a.toFixed(1)} kWh a day</title></rect><rect x="${x+w/2+1}" y="${y(c)}" width="${w/2-1}" height="${y(0)-y(c)}" fill="#3a86c8" rx="2"><title>${(c*50).toFixed(0)} litres a day</title></rect>`; }
     g+=`<text x="${x+w/2}" y="${H-8}" text-anchor="middle" font-size="12" fill="var(--muted)">${lbl}</text>`; });
   return `<svg viewBox="0 0 ${W} ${H}" class="bchart" role="img" aria-label="${kind==='cost'?'Cost per bill':'Daily use per bill'}">${g}</svg>`; }
-function renderBills(){ const st=billStats(); const L=billList(); const pct=v=>v==null?'':(v>0?'+':'')+v.toFixed(0)+'%'; const MS=billMonths(); const gaps=billGaps();
+const billName=b=>b.issued?'Invoice '+toDate(b.issued).toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'}):(b.src||'Bill (no invoice date yet)');
+const upTime=b=>b.added?new Date(b.added).toLocaleString('en-GB',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}):'';
+function billsSorted(){ const by=UI.billSort||'invoice'; return billList().sort((a,b)=>by==='upload'?(b.added||0)-(a.added||0):(b.issued||b.to||'').localeCompare(a.issued||a.to||'')); }
+function renderBills(){ const st=billStats(); const L=billsSorted(); const pct=v=>v==null?'':(v>0?'+':'')+v.toFixed(0)+'%'; const MS=billMonths(); const gaps=billGaps();
   const years={}; for(const m of MS){ const y=m.k.slice(0,4); const Y=years[y]=years[y]||{days:0,kwh:0,elec:0,m3:0,water:0,sub:0}; for(const k of ['days','kwh','elec','m3','water','sub']) Y[k]+=m[k]; }
   const mName=k=>new Date(+k.slice(0,4),+k.slice(5,7)-1,1).toLocaleDateString('en-GB',{month:'short',year:'numeric'});
   const lastYear=k=>MS.find(x=>x.k===(+k.slice(0,4)-1)+k.slice(4));
@@ -3372,10 +3376,10 @@ function renderBills(){ const st=billStats(); const L=billList(); const pct=v=>v
      ${MS.slice(0,24).map(m=>{ const ly=lastYear(m.k); const tot=m.elec+m.water, lt=ly?ly.elec+ly.water:null; return `<tr class="${m.days<m.dim?'part':''}"><td>${mName(m.k)}${m.days<m.dim?` <span class="muted">(${m.days} of ${m.dim} days)</span>`:''}</td><td class="r num">${Math.round(m.kwh)}</td><td class="r num">${(m.kwh/m.days).toFixed(1)}</td><td class="r num">${eur(m.elec)}</td><td class="r num">${m.m3.toFixed(1)}</td><td class="r num">${eur(m.water)}</td><td class="r num"><b>${eur(tot)}</b></td><td class="r num">${lt?pct((tot/m.days-lt/ly.days)/(lt/ly.days)*100):'—'}</td></tr>`; }).join('')}</tbody></table></div></details>
    <details class="bgrp" data-fold="b-year" ${foldOpen('b-year',true)}><summary><span>By year</span></summary><div class="tbl-wrap"><table class="mtbl"><thead><tr><th>Year</th><th class="r">Days covered</th><th class="r">kWh</th><th class="r">Electricity</th><th class="r">Water m³</th><th class="r">Water</th><th class="r">Subsidy shown</th><th class="r">Total</th></tr></thead><tbody>
      ${Object.entries(years).sort((a,b)=>b[0].localeCompare(a[0])).map(([y,Y])=>{ const dy=(+y%4?365:366); return `<tr><td><b>${y}</b></td><td class="r num">${Y.days} / ${dy}</td><td class="r num">${Math.round(Y.kwh)}</td><td class="r num">${eur(Y.elec)}</td><td class="r num">${Y.m3.toFixed(1)}</td><td class="r num">${eur(Y.water)}</td><td class="r num">${eur(Y.sub)}</td><td class="r num"><b>${eur(Y.elec+Y.water)}</b>${Y.days<dy?`<div class="muted" style="font-size:11px">≈ ${eur((Y.elec+Y.water)/Y.days*dy)} for a full year</div>`:''}</td></tr>`; }).join('')}</tbody></table></div></details>`:''}
-   <details class="bgrp" data-fold="bills" ${foldOpen('bills',true)}><summary><span>All bills <i class="muted">${L.length}</i></span></summary>
-    ${L.map(b=>`<div class="bi${b.check?' bcheck':''}" data-bill="${b.id}"><div class="bi-t"><b>${b.from&&b.to?`${fmtD(b.from)} – ${fmtD(b.to)}`:esc(b.src||'Bill')}</b><span>${[b.kwh!=null?b.kwh+' kWh':'',b.m3!=null?b.m3+' m³':'',b.eType?'reading '+b.eType:'',b.paidOn?'paid '+fmtD(b.paidOn):'',b.check?'check the numbers':''].filter(Boolean).join(' · ')}</span></div><div class="bi-r"><b class="num">${st.tot(b)!=null?eur(st.tot(b)):'—'}</b>${b.elec!=null||b.water!=null?`<span class="num">⚡${eur(num(b.elec)||0)} · 💧${eur(num(b.water)||0)}</span>`:''}</div><span>${b.file?`<button class="btn small ghost" type="button" data-bfile="${b.id}" title="Open the bill">📄</button>`:''}</span></div>`).join('')||'<div class="empty" style="padding:14px">No bills yet. Upload your ARMS bills (PDFs or photos, several at once).</div>'}
+   <details class="bgrp" data-fold="bills" ${foldOpen('bills',true)}><summary><span>All bills <i class="muted">${L.length}</i></span><select class="inp bsort" id="billSort" aria-label="Sort bills"><option value="invoice" ${(UI.billSort||'invoice')==='invoice'?'selected':''}>Invoice date</option><option value="upload" ${UI.billSort==='upload'?'selected':''}>Date uploaded</option></select></summary>
+    ${L.map(b=>`<div class="bi${b.check?' bcheck':''}" data-bill="${b.id}"><div class="bi-t"><b>${esc(billName(b))}</b><span>${[b.from&&b.to?`${fmtD(b.from)} – ${fmtD(b.to)}`:'',UI.billSort==='upload'&&b.added?'uploaded '+upTime(b):'',b.kwh!=null?b.kwh+' kWh':'',b.m3!=null?b.m3+' m³':'',b.eType?'reading '+b.eType:'',b.paidOn?'paid '+fmtD(b.paidOn):'',b.check?'check the numbers':''].filter(Boolean).join(' · ')}</span></div><div class="bi-r"><b class="num">${st.tot(b)!=null?eur(st.tot(b)):'—'}</b>${b.elec!=null||b.water!=null?`<span class="num">⚡${eur(num(b.elec)||0)} · 💧${eur(num(b.water)||0)}</span>`:''}</div><span>${b.file?`<button class="btn small ghost" type="button" data-bfile="${b.id}" title="Open the bill">📄</button>`:''}</span></div>`).join('')||'<div class="empty" style="padding:14px">No bills yet. Upload your ARMS bills (PDFs or photos, several at once).</div>'}
    </details>
-   <details class="bgrp" data-fold="b-files" ${foldOpen('b-files',false)}><summary><span>Bill files <i class="muted" id="bfCount">${files.length}</i></span></summary><div class="bfiles" id="bfList">${files.map(({b,f})=>`<button type="button" class="bfile" data-bfile="${b.id}"><b>📄 ${esc(f.name||'Bill')}</b><span>${b.from&&b.to?`${fmtD(b.from)} – ${fmtD(b.to)}`:'not filled in yet'}</span></button>`).join('')}</div><div id="bfOrphans"></div></details>
+   <details class="bgrp" data-fold="b-files" ${foldOpen('b-files',false)}><summary><span>Bill files <i class="muted" id="bfCount">${files.length}</i></span></summary><div class="bfiles" id="bfList">${files.map(({b,f})=>`<button type="button" class="bfile" data-bfile="${b.id}"><b>📄 ${esc(billName(b))}</b><span>${b.from&&b.to?`${fmtD(b.from)} – ${fmtD(b.to)}`:'not filled in yet'}${b.added?' · uploaded '+upTime(b):''}</span></button>`).join('')}</div><div id="bfOrphans"></div></details>
    <p class="muted" style="font-size:12px;margin:0">Bills are read automatically from PDFs, so check the numbers. For photos of paper bills, type the numbers in, or send the photos to Claude in chat to fill them in for you.</p>
   </div>`;
   findOrphanBills(); }
@@ -3425,7 +3429,8 @@ document.addEventListener('click',e=>{ if(UI.view!=='bills') return; const t=e.t
   const bf=t.closest('[data-bfile]'); if(bf){ e.stopPropagation(); const b=S.bills.list[bf.dataset.bfile]; if(b&&b.file) openBillFile(b.file); return; }
   const o=t.closest('[data-orphan]'); if(o){ const path=o.dataset.orphan; const l={...((S.bills||{}).list||{})}; const id=uid('b'); l[id]={file:{gh:path,name:path.split('/').pop()},check:true,added:Date.now(),src:path.split('/').pop()}; saveBills(l); setTimeout(()=>openBill(id),50); return; }
   const b=t.closest('[data-bill]'); if(b){ openBill(b.dataset.bill); } });
-document.addEventListener('change',e=>{ if(e.target.id==='billFiles'&&e.target.files.length){ addBillFiles([...e.target.files]); } });
+document.addEventListener('change',e=>{ if(e.target.id==='billFiles'&&e.target.files.length){ addBillFiles([...e.target.files]); } if(e.target.id==='billSort'){ UI.billSort=e.target.value; try{ localStorage.setItem('hh-billsort',UI.billSort); }catch(_){} renderBills(); } });
+try{ UI.billSort=localStorage.getItem('hh-billsort')||'invoice'; }catch(_){}
 /* ---------- Boot ---------- */
 (async function boot(){
   const h=location.hash.slice(1); if(VIEWS.includes(h)) UI.view=h; document.body.dataset.view=UI.view;
