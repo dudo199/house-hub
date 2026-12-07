@@ -690,7 +690,7 @@ document.addEventListener('wheel',e=>{ if(e.ctrlKey&&!e.target.closest(ZOOM_OK))
 document.addEventListener('keydown',e=>{ if((e.ctrlKey||e.metaKey)&&['+','=','-','0'].includes(e.key)) e.preventDefault(); });
 document.addEventListener('touchmove',e=>{ if(e.touches&&e.touches.length>1&&!e.target.closest(ZOOM_OK)) e.preventDefault(); },{passive:false});
 /* ---------- Constants ---------- */
-const APP_VERSION='2026-12-07.32';
+const APP_VERSION='2026-12-07.33';
 const SECTORS=[
   {key:'walls',label:'Plastering & wall works',color:'#a47a45'},
   {key:'electrical',label:'Electrical',color:'#d29500'},
@@ -3342,7 +3342,8 @@ function openBill(id){ const b=id?{...((S.bills||{}).list||{})[id]}:{}; const ov
   const F=(k,l,type='number',step='0.01')=>`<label class="f">${l}<input data-bf="${k}" type="${type}" ${type==='number'?`step="${step}"`:''} value="${esc(b[k]??'')}"></label>`;
   const T=(k,l)=>`<label class="f">${l}<select data-bf="${k}"><option value="">—</option>${[['A','Actual (A)'],['C','Your reading (C)'],['E','Estimated (E)'],['N','Not read (N)'],['R','Revised (R)']].map(([v,t])=>`<option value="${v}" ${b[k]===v?'selected':''}>${t}</option>`).join('')}</select></label>`;
   ov.innerHTML=`<form class="modal" style="width:min(560px,100%)"><h2>${id?esc(billName(b)):'Add a bill'}</h2>${b.added?`<p class="muted" style="margin:0;font-size:12px">Uploaded ${upTime(b)}</p>`:''}${b.check?'<p class="muted" style="margin:0;font-size:12.5px">Read from the file. Please check the numbers against the bill, then Save.</p>':''}
-   <div class="grid2">${F('from','Period from','date')}${F('to','Period to','date')}</div>
+   <div class="grid2">${F('from','Electricity period from','date')}${F('to','Electricity period to','date')}</div>
+   <div class="grid2">${F('wFrom','Water period from (if different)','date')}${F('wTo','Water period to (if different)','date')}</div>
    <div class="grid2">${F('total','Total for this period (€)')}${F('issued','Invoice date','date')}</div>
    <div class="grid2">${F('elec','Electricity total (€)')}${F('water','Water total (€)')}</div>
    <div class="grid2">${F('kwh','Electricity used (kWh)','number','1')}${F('m3','Water used (m³)','number','0.1')}</div>
@@ -3364,21 +3365,29 @@ function openBill(id){ const b=id?{...((S.bills||{}).list||{})[id]}:{}; const ov
     if(n.kwh==null&&n.eRead1!=null&&n.eRead0!=null) n.kwh=n.eRead1-n.eRead0; if(n.m3==null&&n.wRead1!=null&&n.wRead0!=null) n.m3=n.wRead1-n.wRead0;
     if(n.total==null&&(n.elec!=null||n.water!=null)) n.total=Math.round(((n.elec||0)+(n.water||0))*100)/100; n.estimated=n.estimated||['E','N'].includes(n.eType); delete n.check;
     const l={...((S.bills||{}).list||{})}; l[id||uid('b')]=n; saveBills(l); close(); render(); }); }
-// spread each bill over the calendar months it covers
-function billMonths(){ const M={}; for(const b of billList()){ if(!b.from||!b.to) continue; const D=bDays(b); let d=toDate(b.from); const end=toDate(b.to);
-    while(d<=end){ const key=iso(d).slice(0,7); const m=M[key]=M[key]||{days:0,kwh:0,elec:0,m3:0,water:0,sub:0}; const f=1/D; m.days++; m.kwh+=(num(b.kwh)||0)*f; m.elec+=(num(b.elec)||0)*f; m.m3+=(num(b.m3)||0)*f; m.water+=(num(b.water)||0)*f; m.sub+=(num(b.subsidy)||0)*f; d.setDate(d.getDate()+1); } }
+// Daily picture: € spread over each bill's own period; kWh and m³ spread between REAL meter readings (A/C), so estimated (E/N) bills don't distort it
+function billDaily(){ const cost={}, use={e:{},w:{}}; const add=(o,d,k,v)=>{ const x=o[d]=o[d]||{}; x[k]=(x[k]||0)+v; };
+  const spread=(a,z,fn)=>{ if(!a||!z) return; const d=toDate(a), end=toDate(z); const n=Math.max(1,Math.round((end-d)/864e5)+1); while(d<=end){ fn(iso(d),1/n); d.setDate(d.getDate()+1); } };
+  for(const b of billList()){ spread(b.from,b.to,(d,f)=>{ add(cost,d,'elec',(num(b.elec)||0)*f); add(cost,d,'sub',(num(b.subsidy)||0)*f); add(cost,d,'cov',f*0); cost[d].e=1; });
+    spread(b.wFrom||b.from,b.wTo||b.to,(d,f)=>{ add(cost,d,'water',(num(b.water)||0)*f); cost[d].w=1; }); }
+  for(const [kind,r0,r1,ty,fr,to] of [['e','eRead0','eRead1','eType','from','to'],['w','wRead0','wRead1','wType','wFrom','wTo']]){
+    const L=billList().filter(b=>num(b[r1])!=null&&(b[to]||b.to)).sort((x,y)=>(x[to]||x.to).localeCompare(y[to]||y.to)); if(!L.length) continue;
+    let anchor={date:addDays(L[0][fr]||L[0].from||L[0][to]||L[0].to,-1),val:num(L[0][r0])??num(L[0][r1])};
+    for(const b of L){ if(['N','E'].includes(b[ty])) continue; const end=b[to]||b.to, v=num(b[r1]); if(anchor.val==null){ anchor={date:end,val:v}; continue; } const used=v-anchor.val; if(used>=0) spread(addDays(anchor.date,1),end,(d,f)=>{ use[kind][d]=(use[kind][d]||0)+used*f; }); anchor={date:end,val:v}; } }
+  return {cost,use}; }
+function billMonths(){ const {cost,use}=billDaily(); const M={}; const days=new Set([...Object.keys(cost),...Object.keys(use.e),...Object.keys(use.w)]);
+  for(const d of days){ const k=d.slice(0,7); const m=M[k]=M[k]||{days:0,kwh:0,elec:0,m3:0,water:0,sub:0,ed:0,wd:0}; const c=cost[d]||{}; if(c.e||c.w) m.days++; m.elec+=c.elec||0; m.water+=c.water||0; m.sub+=c.sub||0; if(use.e[d]!=null){ m.kwh+=use.e[d]; m.ed++; } if(use.w[d]!=null){ m.m3+=use.w[d]; m.wd++; } }
   return Object.entries(M).sort((a,b)=>b[0].localeCompare(a[0])).map(([k,v])=>({k,...v,dim:new Date(+k.slice(0,4),+k.slice(5,7),0).getDate()})); }
 function billGaps(){ const L=billList().filter(b=>b.from&&b.to).sort((a,b)=>a.from.localeCompare(b.from)); const out=[];
   for(let i=1;i<L.length;i++){ const a=L[i-1], b=L[i]; const gap=(toDate(b.from)-toDate(a.to))/864e5; const eu=num(b.eRead0)!=null&&num(a.eRead1)!=null?b.eRead0-a.eRead1:null, wu=num(b.wRead0)!=null&&num(a.wRead1)!=null?b.wRead0-a.wRead1:null;
     if(gap>3||(eu!=null&&Math.abs(eu)>0)||(wu!=null&&Math.abs(wu)>0)) out.push({from:addDays(a.to,1),to:addDays(b.from,-1),days:Math.max(0,Math.round(gap)-1),kwh:eu,m3:wu,after:a,before:b}); }
   return out; }
-function billStats(){ const L=billList().filter(b=>b.to&&b.from); const t=todayISO(); const y1=addDays(t,-365), y2=addDays(t,-730);
-  const inWin=(b,a,z)=>b.to>a&&b.to<=z; const sum=(arr,k)=>arr.reduce((s,b)=>s+(num(b[k])||0),0);
-  const last=L.filter(b=>inWin(b,y1,t)), prev=L.filter(b=>inWin(b,y2,y1)); const days=arr=>arr.reduce((s,b)=>s+(bDays(b)||0),0);
+function billStats(){ const L=billList().filter(b=>b.to&&b.from); const t=todayISO(); const y1=addDays(t,-365), y2=addDays(t,-730); const {cost,use}=billDaily();
+  const win=(o,a,z,f)=>Object.entries(o).reduce((s,[d,v])=>d>a&&d<=z?s+f(v):s,0); const cnt=(o,a,z)=>Object.keys(o).filter(d=>d>a&&d<=z).length;
   const tot=b=>num(b.total)??((num(b.elec)||0)+(num(b.water)||0));
-  const lastTot=last.reduce((s,b)=>s+tot(b),0), prevTot=prev.reduce((s,b)=>s+tot(b),0); const D=days(last);
-  return {L,last,prev,lastTot,prevTot,elec:sum(last,'elec'),water:sum(last,'water'),perMonth:D?lastTot/D*30.44:null,kwhDay:D?sum(last,'kwh')/D:null,lDay:D?sum(last,'m3')*1000/D:null,
-    eurKwh:sum(last,'kwh')?sum(last,'elec')/sum(last,'kwh'):null,change:prevTot&&lastTot?(lastTot-prevTot)/prevTot*100:null,tot}; }
+  const elec=win(cost,y1,t,v=>v.elec||0), water=win(cost,y1,t,v=>v.water||0), lastTot=elec+water, prevTot=win(cost,y2,y1,v=>(v.elec||0)+(v.water||0));
+  const D=cnt(cost,y1,t), De=cnt(use.e,y1,t), Dw=cnt(use.w,y1,t); const kwh=win(use.e,y1,t,v=>v), m3=win(use.w,y1,t,v=>v); const consE=L.filter(b=>b.to>y1).reduce((s,b)=>s+(num(b.elecCons)??0),0), kwhBilled=L.filter(b=>b.to>y1).reduce((s,b)=>s+(num(b.kwh)||0),0);
+  return {L,lastTot,prevTot,elec,water,perMonth:D?lastTot/D*30.44:null,kwhDay:De?kwh/De:null,lDay:Dw?m3*1000/Dw:null,eurKwh:kwhBilled&&consE?consE/kwhBilled:null,change:prevTot&&lastTot&&cnt(cost,y2,y1)>300?(lastTot-prevTot)/prevTot*100:null,tot}; }
 function billChart(L,kind){ const bs=[...L].filter(b=>b.to).sort((a,b)=>a.to.localeCompare(b.to)).slice(-12); if(!bs.length) return ''; const W=640,H=200,pl=46,pb=26,pt=10; const n=bs.length, bw=(W-pl-10)/n;
   const vals=bs.map(b=>kind==='cost'?[num(b.elec)||0,num(b.water)||0]:[bDays(b)?(num(b.kwh)||0)/bDays(b):0,bDays(b)?(num(b.m3)||0)*1000/bDays(b)/50:0]);
   const max=Math.max(1,...vals.map(v=>kind==='cost'?v[0]+v[1]:Math.max(v[0],v[1]))); const step=max>200?100:max>80?20:max>30?10:5; const top=Math.ceil(max/step)*step; const y=v=>H-pb-(v/top)*(H-pb-pt);
@@ -3404,8 +3413,8 @@ function renderBills(){ const st=billStats(); const L=billsSorted(); const pct=v
      <div class="muted" id="billMsg" style="font-size:12.5px"></div></div>
    ${gaps.length?`<div class="bsum gapcard"><span class="k">Meter readings check</span>${gaps.map(g=>`<div class="gap"><b>${g.days>0?`No bill for ${fmtD(g.from)} – ${fmtD(g.to)} (${g.days} days)`:`Readings don't follow on after ${fmtD(g.after.to)}`}</b><span>${g.kwh!=null?`Electricity meter moved <b>${g.kwh} kWh</b>${g.days>0?` (${(g.kwh/Math.max(1,g.days)).toFixed(1)} a day)`:''}`:''}${g.m3!=null?` · water <b>${g.m3} m³</b>`:''}. ${g.days>0?'Upload that bill to complete the record.':'Check the readings on these two bills.'}</span></div>`).join('')}</div>`:''}
    ${L.length?`<div class="bsum"><span class="k">Cost per bill</span>${billChart(L,'cost')}<span class="k">Use per day <span class="muted" style="text-transform:none;letter-spacing:0">(kWh · water in 50 L units)</span></span>${billChart(L,'use')}</div>`:''}
-   ${MS.length?`<details class="bgrp" data-fold="b-month" ${foldOpen('b-month',true)}><summary><span>By month <i class="muted">bills spread over the days they cover</i></span></summary><div class="tbl-wrap"><table class="mtbl"><thead><tr><th>Month</th><th class="r">kWh</th><th class="r">kWh/day</th><th class="r">Electricity</th><th class="r">Water m³</th><th class="r">Water</th><th class="r">Total</th><th class="r">vs last year</th></tr></thead><tbody>
-     ${MS.slice(0,24).map(m=>{ const ly=lastYear(m.k); const tot=m.elec+m.water, lt=ly?ly.elec+ly.water:null; return `<tr class="${m.days<m.dim?'part':''}"><td>${mName(m.k)}${m.days<m.dim?` <span class="muted">(${m.days} of ${m.dim} days)</span>`:''}</td><td class="r num">${Math.round(m.kwh)}</td><td class="r num">${(m.kwh/m.days).toFixed(1)}</td><td class="r num">${eur(m.elec)}</td><td class="r num">${m.m3.toFixed(1)}</td><td class="r num">${eur(m.water)}</td><td class="r num"><b>${eur(tot)}</b></td><td class="r num">${lt?pct((tot/m.days-lt/ly.days)/(lt/ly.days)*100):'—'}</td></tr>`; }).join('')}</tbody></table></div></details>
+   ${MS.length?`<details class="bgrp" data-fold="b-month" ${foldOpen('b-month',true)}><summary><span>By month <i class="muted">costs spread over each bill's period · kWh and m³ spread between real meter readings</i></span></summary><div class="tbl-wrap"><table class="mtbl"><thead><tr><th>Month</th><th class="r">kWh</th><th class="r">kWh/day</th><th class="r">Electricity</th><th class="r">Water m³</th><th class="r">Water</th><th class="r">Total</th><th class="r">vs last year</th></tr></thead><tbody>
+     ${MS.slice(0,24).map(m=>{ const ly=lastYear(m.k); const tot=m.elec+m.water, lt=ly?ly.elec+ly.water:null; return `<tr class="${m.days<m.dim?'part':''}"><td>${mName(m.k)}${m.days<m.dim?` <span class="muted">(${m.days} of ${m.dim} days)</span>`:''}</td><td class="r num">${Math.round(m.kwh)}</td><td class="r num">${m.ed?(m.kwh/m.ed).toFixed(1):'—'}</td><td class="r num">${eur(m.elec)}</td><td class="r num">${m.m3.toFixed(1)}</td><td class="r num">${eur(m.water)}</td><td class="r num"><b>${eur(tot)}</b></td><td class="r num">${lt?pct((tot/m.days-lt/ly.days)/(lt/ly.days)*100):'—'}</td></tr>`; }).join('')}</tbody></table></div></details>
    <details class="bgrp" data-fold="b-year" ${foldOpen('b-year',true)}><summary><span>By year</span></summary><div class="tbl-wrap"><table class="mtbl"><thead><tr><th>Year</th><th class="r">Days covered</th><th class="r">kWh</th><th class="r">Electricity</th><th class="r">Water m³</th><th class="r">Water</th><th class="r">Subsidy shown</th><th class="r">Total</th></tr></thead><tbody>
      ${Object.entries(years).sort((a,b)=>b[0].localeCompare(a[0])).map(([y,Y])=>{ const dy=(+y%4?365:366); return `<tr><td><b>${y}</b></td><td class="r num">${Y.days} / ${dy}</td><td class="r num">${Math.round(Y.kwh)}</td><td class="r num">${eur(Y.elec)}</td><td class="r num">${Y.m3.toFixed(1)}</td><td class="r num">${eur(Y.water)}</td><td class="r num">${eur(Y.sub)}</td><td class="r num"><b>${eur(Y.elec+Y.water)}</b>${Y.days<dy?`<div class="muted" style="font-size:11px">≈ ${eur((Y.elec+Y.water)/Y.days*dy)} for a full year</div>`:''}</td></tr>`; }).join('')}</tbody></table></div></details>`:''}
    <details class="bgrp" data-fold="bills" ${foldOpen('bills',true)}><summary><span>All bills <i class="muted">${L.length}</i></span><select class="inp bsort" id="billSort" aria-label="Sort bills"><option value="invoice" ${(UI.billSort||'invoice')==='invoice'?'selected':''}>Invoice date</option><option value="upload" ${UI.billSort==='upload'?'selected':''}>Date uploaded</option></select></summary>
