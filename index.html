@@ -380,6 +380,8 @@ g.armed{outline:none!important}
 .lleg{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 .lday h3{margin:0;font:700 15px var(--display)}
 .late{color:var(--bad);font-weight:600}
+.logstats{display:flex;flex-direction:column;gap:6px;padding:10px 14px;border-top:1px solid var(--line);background:var(--paper)}
+.logstats div{display:flex;flex-direction:column;font-size:13px}.logstats span{font-size:12.5px;color:var(--muted)}.logstats span b{color:var(--ink)}
 .presets{display:flex;flex-wrap:wrap;gap:6px;padding:10px 14px;border-top:1px solid var(--line);align-items:center}
 .chip{border:1px dashed var(--line);background:var(--paper);border-radius:99px;padding:4px 10px;font-size:12px;color:var(--ink)}
 .binset{padding:12px 14px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:10px}
@@ -671,7 +673,7 @@ document.addEventListener('wheel',e=>{ if(e.ctrlKey&&!e.target.closest(ZOOM_OK))
 document.addEventListener('keydown',e=>{ if((e.ctrlKey||e.metaKey)&&['+','=','-','0'].includes(e.key)) e.preventDefault(); });
 document.addEventListener('touchmove',e=>{ if(e.touches&&e.touches.length>1&&!e.target.closest(ZOOM_OK)) e.preventDefault(); },{passive:false});
 /* ---------- Constants ---------- */
-const APP_VERSION='2026-12-07.19';
+const APP_VERSION='2026-12-07.20';
 const SECTORS=[
   {key:'walls',label:'Plastering & wall works',color:'#a47a45'},
   {key:'electrical',label:'Electrical',color:'#d29500'},
@@ -3040,8 +3042,8 @@ const CHORE_PRESETS=[
  ['Clean fridge shelves',1,'month'],['Clean cooker hood filter',1,'month'],['Descale kettle',1,'month'],['Descale shower head and taps',3,'month'],
  ['Test smoke alarms',1,'month'],['Press RCD test buttons',6,'month'],['Clean A/C filters',1,'month'],['Clear roof drains and gullies (before rain)',1,'year'],
  ['Clean roof water tank',1,'year'],['Flush water heater',1,'year'],['Wipe skirting and door frames',1,'month'],['Clean windows and shutters',3,'month']];
-const life=()=>{ const L=S.life||{}; return {chores:L.chores||{},waste:{...WASTE_DEFAULT,...(L.waste||{}),days:{...WASTE_DEFAULT.days,...((L.waste||{}).days||{})}}}; };
-const saveLife=patch=>{ const L=life(); const next={chores:L.chores,waste:L.waste,...patch}; S.life=next; store.put('meta','life',next); };
+const life=()=>{ const L=S.life||{}; return {log:L.log||{},chores:L.chores||{},waste:{...WASTE_DEFAULT,...(L.waste||{}),days:{...WASTE_DEFAULT.days,...((L.waste||{}).days||{})}}}; };
+const saveLife=patch=>{ const L=life(); const next={log:L.log,chores:L.chores,waste:L.waste,...patch}; S.life=next; store.put('meta','life',next); };
 const wdayOf=s=>WDAYS[(toDate(s).getDay()+6)%7];
 function binsOn(s){ const w=life().waste; if((w.off||[]).includes(s.slice(5))) return []; const d=wdayOf(s); const out=[...(w.days[d]||[])];
   if(w.glassDay===d){ const nth=Math.ceil(toDate(s).getDate()/7); if((w.glassWeeks||[]).includes(nth)) out.push('glass'); } return out; }
@@ -3079,6 +3081,7 @@ function renderLife(){
      ${sb.length?`<div class="bagrow">${sb.map(bagChip).join('')}<span class="muted" style="font-size:12px">collected${w.putOut==='evening'?', put out the evening before':''}</span></div>`:'<div class="muted" style="font-size:13px">No bin collection.</div>'}
      ${sel===t?'':(sc.length?sc.map(c=>choreLi(c,sel)).join(''):'<div class="muted" style="font-size:13px">No chores due.</div>')}
    </div>
+ ${logHTML()}
    <details class="bgrp" data-fold="l-chores" ${foldOpen('l-chores',true)}><summary><span>All chores <i class="muted">${choreList().length}</i></span><button class="btn small" type="button" id="choreAdd">+ Add chore</button></summary>
      ${choreList().map(c=>`<div class="bi" data-chore="${c.id}"><div class="bi-t"><b>${esc(c.title)}</b><span>${everyTxt(c)}${c.roomId?' · '+esc(roomName(c.roomId)):''}${c.last?' · last done '+fmtD(c.last):''}</span></div><div class="bi-r"><span class="num ${choreNext(c)<t?'late':''}">${choreNext(c)<=t?(choreNext(c)<t?'overdue':'today'):'next '+fmtD(choreNext(c))}</span></div><span></span></div>`).join('')||'<div class="empty" style="padding:14px">No chores yet. Add your own, or pick from the common ones below.</div>'}
      <div class="presets"><span class="muted" style="font-size:12px">Quick add:</span>${CHORE_PRESETS.filter(p=>!choreList().some(c=>c.title===p[0])).map((p,i)=>`<button type="button" class="chip" data-preset="${CHORE_PRESETS.indexOf(p)}">+ ${esc(p[0])}</button>`).join('')}</div>
@@ -3095,6 +3098,29 @@ function renderLife(){
    </div></details>
   </div>`;
 }
+const LOG_PRESETS=['Gas cylinder finished','Water tank cleaned','Boiler / water heater serviced','A/C serviced','Pest control','Electricity meter reading','Water meter reading'];
+const logList=()=>Object.entries(life().log).map(([id,e])=>({id,...e})).sort((a,b)=>(b.date||'').localeCompare(a.date||'')||(b.at||0)-(a.at||0));
+function logStats(what){ const ds=logList().filter(e=>e.what===what).map(e=>e.date).sort(); if(ds.length<2) return null; const gaps=[]; for(let i=1;i<ds.length;i++) gaps.push((toDate(ds[i])-toDate(ds[i-1]))/864e5); const avg=Math.round(gaps.reduce((a,b)=>a+b,0)/gaps.length); return {avg,last:gaps[gaps.length-1],next:addDays(ds[ds.length-1],avg),n:ds.length}; }
+function logHTML(){ const L=logList(); const whats=[...new Set(L.map(e=>e.what))]; const t=todayISO();
+  const stats=whats.map(w=>({w,st:logStats(w)})).filter(x=>x.st);
+  return `<details class="bgrp" data-fold="l-log" ${foldOpen('l-log',true)}><summary><span>Home log <i class="muted">${L.length}</i></span><button class="btn small" type="button" id="logAdd">+ Log</button></summary>
+   <div class="presets" style="border-top:0"><span class="muted" style="font-size:12px">Happened today:</span>${LOG_PRESETS.map((p,i)=>`<button type="button" class="chip" data-logq="${i}">+ ${esc(p)}</button>`).join('')}</div>
+   ${stats.length?`<div class="logstats">${stats.map(({w,st})=>`<div><b>${esc(w)}</b><span>lasts about <b>${st.avg} days</b> (last one ${Math.round(st.last)} days) · next around <b class="${st.next<=t?'late':''}">${fmtD(st.next)}</b></span></div>`).join('')}</div>`:''}
+   ${L.slice(0,UI.logAll?500:12).map(e=>{ const prev=L.find(x=>x.what===e.what&&x.date<e.date); const gap=prev?Math.round((toDate(e.date)-toDate(prev.date))/864e5):null;
+     return `<div class="bi" data-logent="${e.id}"><div class="bi-t"><b>${esc(e.what)}</b><span>${fmtD(e.date)}${gap!=null?` · ${gap} days after the previous one`:''}${e.note?' · '+esc(e.note):''}</span></div><div class="bi-r">${e.cost?`<b class="num">${eur(+e.cost)}</b>`:''}</div><span></span></div>`; }).join('')||'<div class="empty" style="padding:14px">Nothing logged yet. Tap one of the buttons above when it happens, or + Log for anything else.</div>'}
+   ${L.length>12&&!UI.logAll?`<div style="padding:8px 14px"><button class="btn small ghost" type="button" id="logMore">Show all ${L.length}</button></div>`:''}
+  </details>`; }
+function openLog(id,preset){ const e=id?{...life().log[id]}:{what:preset||'',date:todayISO(),note:'',cost:''};
+  const ov=document.createElement('div'); ov.className='overlay'; const known=[...new Set([...LOG_PRESETS,...logList().map(x=>x.what)])];
+  ov.innerHTML=`<form class="modal" style="width:min(440px,100%)"><h2>${id?'Edit log entry':'Log something'}</h2>
+   <label class="f">What happened<input id="lgW" list="lgList" value="${esc(e.what)}" required placeholder="e.g. Gas cylinder finished"><datalist id="lgList">${known.map(k=>`<option value="${esc(k)}">`).join('')}</datalist></label>
+   <div class="grid2"><label class="f">Date<input id="lgD" type="date" value="${esc(e.date)}"></label><label class="f">Cost (€, optional)<input id="lgC" type="number" step="0.01" min="0" value="${esc(e.cost||'')}"></label></div>
+   <label class="f">Note<input id="lgN" value="${esc(e.note||'')}" placeholder="e.g. Liquigas, swapped at the shop"></label>
+   <div class="row-end">${id?'<button class="btn danger" type="button" id="lgDel">Delete</button>':'<span></span>'}<span style="display:flex;gap:8px"><button class="btn" type="button" id="lgX">Cancel</button><button class="btn primary" type="submit">Save</button></span></div></form>`;
+  document.body.appendChild(ov); const close=()=>ov.remove(); if(!preset) setTimeout(()=>ov.querySelector('#lgW').focus(),30);
+  ov.addEventListener('click',ev=>{ if(ev.target===ov||ev.target.id==='lgX') close(); if(ev.target.id==='lgDel'){ if(ev.target.dataset.sure){ const lg={...life().log}; delete lg[id]; saveLife({log:lg}); close(); render(); } else { ev.target.dataset.sure='1'; ev.target.textContent='Tap again to delete'; } } });
+  ov.addEventListener('submit',ev=>{ ev.preventDefault(); const v=q=>ov.querySelector(q).value; const w=v('#lgW').trim(); if(!w) return; const n={...e,what:w,date:v('#lgD')||todayISO(),note:v('#lgN').trim(),cost:v('#lgC'),at:e.at||Date.now()};
+    saveLife({log:{...life().log,[id||uid('l')]:n}}); close(); const st=logStats(w); toast('Logged: '+w+(st?` · usually lasts ${st.avg} days, next around ${fmtD(st.next)}`:'')); render(); }); }
 function choreLi(c,day){ return `<label class="cli"><input type="checkbox" data-cdone="${c.id}" data-cday="${day}"><span><b>${esc(c.title)}</b><small>${everyTxt(c)}${c.roomId?' · '+esc(roomName(c.roomId)):''}</small></span></label>`; }
 function openChore(id,preset){
   const c=id?{...life().chores[id]}:{title:preset?preset[0]:'',every:preset?preset[1]:1,unit:preset?preset[2]:'week',roomId:'',start:todayISO(),notes:'',last:''};
@@ -3151,6 +3177,10 @@ document.addEventListener('click',e=>{ if(UI.view!=='life') return; const t=e.ta
   const d=t.closest('[data-lday]'); if(d){ UI.lifeDay=d.dataset.lday; renderLife(); return; }
   const m=t.closest('[data-lmon]'); if(m){ const [y,mo]=UI.lifeMonth.split('-').map(Number); const dt=new Date(y,mo-1+(+m.dataset.lmon),1); UI.lifeMonth=`${dt.getFullYear()}-${String(dt.getMonth()+1).padStart(2,'0')}`; renderLife(); return; }
   if(t.closest('#choreAdd')){ e.preventDefault(); openChore(null); return; }
+  if(t.closest('#logAdd')){ e.preventDefault(); openLog(null); return; }
+  if(t.closest('#logMore')){ UI.logAll=true; renderLife(); return; }
+  const lq=t.closest('[data-logq]'); if(lq){ openLog(null,LOG_PRESETS[+lq.dataset.logq]); return; }
+  const le=t.closest('[data-logent]'); if(le){ openLog(le.dataset.logent); return; }
   const pr=t.closest('[data-preset]'); if(pr){ const p=CHORE_PRESETS[+pr.dataset.preset]; const ch={...life().chores,[uid('c')]:{title:p[0],every:p[1],unit:p[2],roomId:'',start:todayISO(),notes:'',last:''}}; saveLife({chores:ch}); toast('Added: '+p[0]); renderLife(); return; }
   const c=t.closest('[data-chore]'); if(c){ openChore(c.dataset.chore); return; }
 });
