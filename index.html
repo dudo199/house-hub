@@ -690,7 +690,7 @@ document.addEventListener('wheel',e=>{ if(e.ctrlKey&&!e.target.closest(ZOOM_OK))
 document.addEventListener('keydown',e=>{ if((e.ctrlKey||e.metaKey)&&['+','=','-','0'].includes(e.key)) e.preventDefault(); });
 document.addEventListener('touchmove',e=>{ if(e.touches&&e.touches.length>1&&!e.target.closest(ZOOM_OK)) e.preventDefault(); },{passive:false});
 /* ---------- Constants ---------- */
-const APP_VERSION='2026-12-07.36';
+const APP_VERSION='2026-12-07.37';
 const SECTORS=[
   {key:'walls',label:'Plastering & wall works',color:'#a47a45'},
   {key:'electrical',label:'Electrical',color:'#d29500'},
@@ -2184,9 +2184,9 @@ function renderSetup(){
    ${syncSetupHTML()}
    <section style="border-top:1px solid var(--line);padding-top:14px"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn primary" type="button" id="suDone">${m.setupDone?'Done, back to house':'Finish setup'}</button>${m.setupDone?'<span class="okline">Setup complete. Changes save as you make them.</span>':'<span class="muted" style="font-size:12.5px">Changes save as you make them.</span>'}</div></section>
   </div>
-  <div class="preview"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><h2>${LEVELS[lv]} · live preview <button class="btn small" type="button" data-undo style="margin-left:6px">↶ Undo</button></h2><span class="muted" style="font-size:12px">Dashed outline = house footprint · click a room to edit its doors and windows</span></div>
-   <svg id="setupSvg" viewBox="${vb.join(' ')}" role="img" aria-label="${LEVELS[lv]} preview" style="touch-action:none">${planG(lv,{fill:'plain',dims:true,click:'srm',sel:UI.setupSel})}${sel&&UI.setupUnlocked?roomPoly(sel).map((p,i)=>`<circle data-scorner="${i}" cx="${p[0]}" cy="${p[1]}" r=".2" fill="var(--accent)" stroke="var(--panel)" stroke-width=".05" style="cursor:move"><title>Corner ${i+1}: drag to move</title></circle><text x="${p[0]}" y="${p[1]+.007}" font-size=".18" font-weight="700" text-anchor="middle" dominant-baseline="middle" fill="var(--accent-ink)" pointer-events="none">${i+1}</text>`).join(''):''}</svg>
-   <p class="muted" style="margin:0;font-size:12.5px">Drag a room to move it. Select it and drag its numbered corners to match the real shape; corners snap to other rooms' corners. Edges snap to neighbouring rooms and the footprint. Rename a room in the table on the left to change what it is.</p></div></section>`;
+  <div class="preview"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><h2>${LEVELS[lv]} · live preview <button class="btn small" type="button" data-undo style="margin-left:6px">↶ Undo</button> <span style="display:inline-flex;gap:4px;margin-left:4px"><button class="btn small" type="button" id="suZin" aria-label="Zoom in">＋</button><button class="btn small" type="button" id="suZout" aria-label="Zoom out">−</button><button class="btn small ghost" type="button" id="suZ0">Fit</button></span></h2><span class="muted" style="font-size:12px">Dashed outline = house footprint · click a room to edit its doors and windows</span></div>
+   <svg id="setupSvg" viewBox="${vb.join(' ')}" role="img" aria-label="${LEVELS[lv]} preview" style="touch-action:none">${planG(lv,{fill:'plain',dims:true,click:'srm',sel:UI.setupSel})}${sel&&UI.setupUnlocked?roomPoly(sel).map((p,i)=>`<g class="ptc" data-ax="${p[0]}" data-ay="${p[1]}"><circle data-scorner="${i}" cx="${p[0]}" cy="${p[1]}" r=".2" fill="var(--accent)" stroke="var(--panel)" stroke-width=".05" style="cursor:move"><title>Corner ${i+1}: drag to move</title></circle><text x="${p[0]}" y="${p[1]+.007}" font-size=".18" font-weight="700" text-anchor="middle" dominant-baseline="middle" fill="var(--accent-ink)" pointer-events="none">${i+1}</text></g>`).join(''):''}</svg>
+   <p class="muted" style="margin:0;font-size:12.5px">Pinch, scroll or double-tap to zoom; drag an empty spot (or use two fingers) to move around. When zoomed in, moves go in 1 cm steps and snapping gets finer. Drag a room to move it. Select it and drag its numbered corners to match the real shape; corners snap to other rooms' corners. Edges snap to neighbouring rooms and the footprint. Rename a room in the table on the left to change what it is.</p></div></section>`;
   bindSetupPlan();
 }
 function mergeRooms(aId,bId,name){ const A=clone(S.rooms[aId]), B=clone(S.rooms[bId]); if(!A||!B) return;
@@ -2238,8 +2238,11 @@ function shapeEditorHTML(r){ const P=roomPoly(r); const lv=r.level; const B=wall
    <label style="display:flex;gap:8px;align-items:center;font-size:13px;align-self:end;padding-bottom:8px"><input type="checkbox" data-stf="rev" ${sc.rev?'checked':''}> Starts at the other end</label>`:''}</div>`; })()}`; }
 function bindSetupPlan(){
   const svg=$('#setupSvg'); if(!svg) return; let dr=null;
-  const snapAxis=(v,len,cands)=>{ let best=null; for(const c of cands){ for(const [edge,off] of [[v,0],[v+len,len]]){ const d=Math.abs(edge-c); if(d<.15&&(!best||d<best.d)) best={d,v:c-off}; } } return best?best.v:Math.round(v*20)/20; };
-  const snapEdge=(v,cands)=>{ for(const c of cands) if(Math.abs(v-c)<.15) return c; return Math.round(v*20)/20; };
+  bindZoomable(svg,'setup',e=>UI.setupUnlocked&&!!(e.target.closest('[data-scorner],[data-sres]')||(UI.setupSel&&e.target.closest(`[data-srm="${UI.setupSel}"]`))));
+  $('#suZin')?.addEventListener('click',()=>svg._z.zoom(1.6)); $('#suZout')?.addEventListener('click',()=>svg._z.zoom(1/1.6)); $('#suZ0')?.addEventListener('click',()=>svg._z.reset());
+  const K=()=>(svg._z&&svg._z.k)||1; const SN=()=>.15/K(); const grid=()=>K()>=3?100:20; // finer steps when zoomed in: 5 cm normally, 1 cm from 3× zoom
+  const snapAxis=(v,len,cands)=>{ let best=null; for(const c of cands){ for(const [edge,off] of [[v,0],[v+len,len]]){ const d=Math.abs(edge-c); if(d<SN()&&(!best||d<best.d)) best={d,v:c-off}; } } return best?best.v:Math.round(v*grid())/grid(); };
+  const snapEdge=(v,cands)=>{ for(const c of cands) if(Math.abs(v-c)<SN()) return c; return Math.round(v*grid())/grid(); };
   svg.addEventListener('pointerdown',e=>{ const cn=e.target.closest('[data-scorner]');
     if(cn&&UI.setupUnlocked&&UI.setupSel){ const r=S.rooms[UI.setupSel]; const others=roomList().filter(o=>o.level===r.level&&o.id!==r.id).flatMap(o=>roomPoly(o)); dr={id:r.id,mode:'corner',ci:+cn.dataset.scorner,P:roomPoly(r),snaps:others,moved:false,sx:0,sy:0}; const p=svgPoint(svg,e); dr.sx=p.x; dr.sy=p.y; svg.setPointerCapture(e.pointerId); e.preventDefault(); return; }
     const rs=e.target.closest('[data-sres]'), rm=e.target.closest('[data-srm]'); if(!rs&&!rm) return;
@@ -2247,8 +2250,8 @@ function bindSetupPlan(){
     const others=roomList().filter(o=>o.level===r.level&&o.id!==id); const fw=+S.meta.width||0, fd=+S.meta.depth||0;
     dr={id,mode:rs?'size':'move',sx:p.x,sy:p.y,r:{...r},moved:false,cx:[0,...(fw?[fw]:[]),...others.flatMap(o=>[o.x,o.x+o.w])],cy:[0,...(fd?[fd]:[]),...others.flatMap(o=>[o.y,o.y+o.d])]};
     svg.setPointerCapture(e.pointerId); e.preventDefault(); });
-  svg.addEventListener('pointermove',e=>{ if(!dr) return; const p=svgPoint(svg,e); const dx=p.x-dr.sx, dy=p.y-dr.sy; if(Math.abs(dx)+Math.abs(dy)>.05) dr.moved=true; if(!dr.moved) return;
-    if(dr.mode==='corner'){ const P=dr.P.map(q=>[...q]); let nx=dr.P[dr.ci][0]+dx, ny=dr.P[dr.ci][1]+dy; const sn=dr.snaps.find(q=>Math.hypot(q[0]-nx,q[1]-ny)<.15); if(sn){ nx=sn[0]; ny=sn[1]; } else { nx=Math.round(nx*100)/100; ny=Math.round(ny*100)/100; }
+  svg.addEventListener('pointermove',e=>{ if(!dr) return; const p=svgPoint(svg,e); const dx=p.x-dr.sx, dy=p.y-dr.sy; if(Math.abs(dx)+Math.abs(dy)>.05/K()) dr.moved=true; if(!dr.moved) return;
+    if(dr.mode==='corner'){ const P=dr.P.map(q=>[...q]); let nx=dr.P[dr.ci][0]+dx, ny=dr.P[dr.ci][1]+dy; const sn=dr.snaps.find(q=>Math.hypot(q[0]-nx,q[1]-ny)<SN()); if(sn){ nx=sn[0]; ny=sn[1]; } else { nx=Math.round(nx*100)/100; ny=Math.round(ny*100)/100; }
       P[dr.ci]=[nx,ny]; dr.newP=P; const pg=svg.querySelector(`polygon[data-srm="${dr.id}"]`); if(pg){ pg.setAttribute('points',ptsAttr(P)); pg.setAttribute('stroke','var(--accent)'); pg.setAttribute('stroke-width','.08'); }
       const c=svg.querySelector(`[data-scorner="${dr.ci}"]`); if(c){ c.setAttribute('cx',nx); c.setAttribute('cy',ny); } svg.querySelectorAll('line,polyline,text').forEach(el=>el.style.opacity=.25); return; }
     const r=dr.r; let n;
@@ -2871,15 +2874,15 @@ function boardsOverviewHTML(){
     ${bs.length>1&&!circuitList().some(c=>c.kind==='submain')?'<p class="muted" style="font-size:12px">No connection drawn yet: add a "Sub-main to another board" circuit on the board that feeds the other.</p>':''}</details>`;
 }
 function fitElecPlan(){}
-function bindZoomable(svg,key){ if(!svg) return; const vb0=svg.getAttribute('viewBox').split(' ').map(Number); UI.zs=UI.zs||{}; let z=UI.zs[key]; if(!z||z.vb!==vb0.join(' ')) z=UI.zs[key]={k:1,cx:vb0[0]+vb0[2]/2,cy:vb0[1]+vb0[3]/2,vb:vb0.join(' ')};
+function bindZoomable(svg,key,skip){ if(!svg) return; const vb0=svg.getAttribute('viewBox').split(' ').map(Number); UI.zs=UI.zs||{}; let z=UI.zs[key]; if(!z||z.vb!==vb0.join(' ')) z=UI.zs[key]={k:1,cx:vb0[0]+vb0[2]/2,cy:vb0[1]+vb0[3]/2,vb:vb0.join(' ')};
   const apply=()=>{ z.k=Math.max(1,Math.min(10,z.k)); const w=vb0[2]/z.k,h=vb0[3]/z.k; z.cx=Math.max(vb0[0]+w/2,Math.min(vb0[0]+vb0[2]-w/2,z.cx)); z.cy=Math.max(vb0[1]+h/2,Math.min(vb0[1]+vb0[3]-h/2,z.cy)); svg.setAttribute('viewBox',[z.cx-w/2,z.cy-h/2,w,h].join(' ')); svg.querySelectorAll('.ptc').forEach(el=>{ const x=+el.dataset.ax,y=+el.dataset.ay,s0=+(svg.dataset.ps||1),s=s0*Math.pow(z.k,-0.72); el.setAttribute('transform',`translate(${x} ${y}) scale(${s}) translate(${-x} ${-y})`); }); };
   const toSvg=(cx,cy)=>{ const p=svg.createSVGPoint(); p.x=cx; p.y=cy; return p.matrixTransform(svg.getScreenCTM().inverse()); };
   const zoomAt=(f,px,py)=>{ const k=Math.max(1,Math.min(10,z.k*f)); const r=k/z.k; z.cx=px-(px-z.cx)/r; z.cy=py-(py-z.cy)/r; z.k=k; apply(); };
-  svg.style.touchAction='none'; apply(); svg._z={zoom:f=>zoomAt(f,z.cx,z.cy),reset:()=>{ z.k=1; apply(); }};
+  svg.style.touchAction='none'; apply(); svg._z={zoom:f=>zoomAt(f,z.cx,z.cy),reset:()=>{ z.k=1; apply(); },get k(){ return z.k; }};
   svg.addEventListener('wheel',e=>{ e.preventDefault(); const p=toSvg(e.clientX,e.clientY); zoomAt(Math.exp(-e.deltaY*(e.ctrlKey?.01:.0015)),p.x,p.y); },{passive:false});
   svg.addEventListener('dblclick',e=>{ if(z.k>1.5){ z.k=1; apply(); } else { const p=toSvg(e.clientX,e.clientY); zoomAt(2.5,p.x,p.y); } });
   const t=new Map(); let last=null, moved=false;
-  svg.addEventListener('pointerdown',e=>{ t.set(e.pointerId,{x:e.clientX,y:e.clientY}); moved=false; last=null; });
+  svg.addEventListener('pointerdown',e=>{ if(skip&&t.size===0&&skip(e)) return; t.set(e.pointerId,{x:e.clientX,y:e.clientY}); moved=false; last=null; });
   svg.addEventListener('pointermove',e=>{ if(!t.has(e.pointerId)) return; t.set(e.pointerId,{x:e.clientX,y:e.clientY}); const a=[...t.values()];
     const m=a.length>=2?{x:(a[0].x+a[1].x)/2,y:(a[0].y+a[1].y)/2,d:Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y)}:{x:a[0].x,y:a[0].y,d:0};
     if(last&&last.n===a.length){ const ctm=svg.getScreenCTM(); if(a.length>=2&&last.d>0){ const p=toSvg(m.x,m.y); zoomAt(m.d/last.d,p.x,p.y); }
