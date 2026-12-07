@@ -381,6 +381,37 @@ details.checks>:not(summary){margin-bottom:8px}
 .tile .v{font:800 26px/1.15 var(--display);letter-spacing:-.02em;font-variant-numeric:tabular-nums}
 .tile .s{font-size:12px;color:var(--muted)}
 .budget-grid{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:14px;align-items:start}
+.bpage{max-width:860px;margin:0 auto;display:flex;flex-direction:column;gap:12px}
+.bsum{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:10px}
+.bsum-top{display:flex;justify-content:space-between;align-items:flex-end;gap:12px}
+.bsum .k{display:block;font:600 11px var(--body);letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.bsum .v{font:700 30px/1.1 var(--display)}
+.bbar{display:flex;height:10px;border-radius:99px;background:var(--line);overflow:hidden}
+.bbar i{display:block;height:100%}.bbar .p,.bleg .p{background:var(--good)}.bbar .o,.bleg .o{background:var(--warn)}
+.bleg{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:12.5px;color:var(--muted)}
+.bleg span{display:inline-flex;align-items:center;gap:6px}.bleg b{color:var(--ink);font-weight:600}
+.bleg i{width:9px;height:9px;border-radius:3px;background:var(--line);display:inline-block}
+.bleg .warnt{color:var(--warn);font-weight:600}
+.bchips{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}.bchips::-webkit-scrollbar{display:none}
+.bchips button{flex:none;border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:6px 12px;font:500 12.5px var(--body);color:var(--ink);white-space:nowrap}
+.bchips button span{color:var(--muted);margin-left:4px}
+.bchips button[aria-pressed="true"]{background:var(--ink);color:var(--panel);border-color:var(--ink)}.bchips button[aria-pressed="true"] span{color:inherit;opacity:.75}
+.bfilt{display:flex;gap:8px}.bfilt #bq{flex:1;min-width:0}.bfilt select{max-width:40%}
+details.bgrp{background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+details.bgrp>summary{list-style:none;display:flex;justify-content:space-between;align-items:center;padding:11px 14px;cursor:pointer;font:600 13.5px var(--body)}
+details.bgrp>summary::-webkit-details-marker{display:none}
+details.bgrp>summary>span{display:flex;align-items:center;gap:8px}
+details.bgrp>summary>span::before{content:"";width:7px;height:7px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(-45deg);transition:transform .15s}
+details.bgrp[open]>summary>span::before{transform:rotate(45deg)}
+details.bgrp>summary i{font-style:normal;font-weight:500;font-size:12px}
+.bi{display:grid;grid-template-columns:minmax(0,1fr) auto 76px;gap:10px;align-items:center;padding:10px 14px;border-top:1px solid var(--line);cursor:pointer}
+.bi:hover{background:var(--paper)}
+.bi-t{display:flex;flex-direction:column;min-width:0}.bi-t b{font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bi-t span{font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bi-r{display:flex;flex-direction:column;align-items:flex-end;font-size:13px}.bi-r span{font-size:11.5px;color:var(--muted)}
+.bi .pill{justify-self:end}
+.bempty{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px}
+@media (max-width:760px){ .bi{grid-template-columns:minmax(0,1fr) auto;row-gap:4px} .bi .pill{grid-column:2;grid-row:2;margin-top:-2px} .bi-t{grid-row:1/3;align-self:center} .bsum .v{font-size:26px} }
 .btbl{width:100%;border-collapse:collapse;background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden;font-size:13px}
 .btbl th{font:600 10.5px var(--display);text-transform:uppercase;letter-spacing:.05em;color:var(--muted);text-align:left;padding:8px;border-bottom:1px solid var(--line);white-space:nowrap}
 .btbl td{padding:8px;border-bottom:1px solid var(--line);vertical-align:top}
@@ -521,7 +552,7 @@ document.addEventListener('wheel',e=>{ if(e.ctrlKey&&!e.target.closest(ZOOM_OK))
 document.addEventListener('keydown',e=>{ if((e.ctrlKey||e.metaKey)&&['+','=','-','0'].includes(e.key)) e.preventDefault(); });
 document.addEventListener('touchmove',e=>{ if(e.touches&&e.touches.length>1&&!e.target.closest(ZOOM_OK)) e.preventDefault(); },{passive:false});
 /* ---------- Constants ---------- */
-const APP_VERSION='2026-12-07.3';
+const APP_VERSION='2026-12-07.4';
 const SECTORS=[
   {key:'walls',label:'Plastering & wall works',color:'#a47a45'},
   {key:'electrical',label:'Electrical',color:'#d29500'},
@@ -1572,30 +1603,27 @@ function renderBudget(){
   const all=itemList(); const f=UI.bf; const q=f.q.trim().toLowerCase();
   const list=all.filter(i=>(!f.cat||i.category===f.cat)&&(!f.room||i.roomId===f.room)&&(!q||(i.name+' '+(i.notes||'')+' '+(i.quotes||[]).map(x=>x.supplier).join(' ')).toLowerCase().includes(q)));
   const sum=arr=>arr.reduce((a,i)=>a+(lineTotal(i)||0),0);
-  const planned=sum(all), committed=sum(all.filter(i=>['ordered','paid','delivered'].includes(i.status))), paid=sum(all.filter(i=>['paid','delivered'].includes(i.status)));
-  const unpriced=all.filter(i=>lineTotal(i)==null).length; const needQuotes=all.filter(i=>!(i.quotes||[]).length).length;
-  const byCat=CATS.map(c=>({...c,t:sum(all.filter(i=>i.category===c.key)),n:all.filter(i=>i.category===c.key).length})).filter(c=>c.n);
-  const max=Math.max(1,...byCat.map(c=>c.t));
-  const row=i=>{ const qs=(i.quotes||[]).filter(x=>x.price!==''&&!isNaN(+x.price)); const ch=qs.find(x=>x.id===i.chosen); const best=qs.length?qs.reduce((a,b)=>+a.price<=+b.price?a:b):null; const shown=ch||best;
-    return `<tr data-item="${i.id}"><td><b style="font-weight:500">${esc(i.name)}</b>${i.roomId?`<div class="muted" style="font-size:12px">${esc(roomName(i.roomId))}</div>`:''}</td>
-     <td>${shown?`${esc(shown.supplier||'Unnamed supplier')}<div class="muted" style="font-size:12px">${ch?'chosen':'cheapest'} of ${qs.length} quote${qs.length>1?'s':''}</div>`:`<span class="muted">${i.estimate?'estimate only':'no quotes yet'}</span>`}</td>
-     <td class="r">${+i.qty||1}</td><td class="r">${eur(unitPrice(i))}</td><td class="r"><b>${eur(lineTotal(i))}</b></td><td><span class="pill ${i.status||'idea'}">${IST[i.status||'idea'].label}</span></td></tr>`; };
-  let body=''; for(const c of CATS){ const l=list.filter(i=>i.category===c.key).sort((a,b)=>(a.created||0)-(b.created||0)); if(!l.length) continue; body+=`<tr class="cat"><td colspan="4">${esc(c.label)}</td><td class="r">${eur(sum(l))}</td><td></td></tr>`+l.map(row).join(''); }
-  $('#main').innerHTML=`<div class="page">
-   <div class="tiles">
-     <div class="tile"><span class="k">Planned spend</span><span class="v">${eur(planned)}</span><span class="s">${all.length} items · chosen quote, else cheapest, else estimate</span></div>
-     <div class="tile"><span class="k">Committed</span><span class="v">${eur(committed)}</span><span class="s">ordered, paid or delivered</span></div>
-     <div class="tile"><span class="k">Paid</span><span class="v">${eur(paid)}</span><span class="s">${planned?Math.round(paid/planned*100)+'% of planned':'nothing paid yet'}</span></div>
-     <div class="tile"><span class="k">Still to price</span><span class="v">${unpriced}</span><span class="s">${needQuotes} item${needQuotes===1?'':'s'} with no quotes</span></div>
+  const planned=sum(all), committed=sum(all.filter(i=>i.status==='ordered')), paid=sum(all.filter(i=>['paid','delivered'].includes(i.status)));
+  const unpriced=all.filter(i=>lineTotal(i)==null).length;
+  const pc=v=>planned?Math.max(0,Math.min(100,v/planned*100)):0;
+  const byCat=CATS.map(c=>({...c,t:sum(all.filter(i=>i.category===c.key)),n:all.filter(i=>i.category===c.key).length})).filter(c=>c.n).sort((a,b)=>b.t-a.t);
+  const row=i=>{ const qs=(i.quotes||[]).filter(x=>x.price!==''&&!isNaN(+x.price)); const ch=qs.find(x=>x.id===i.chosen); const best=qs.length?qs.reduce((a,b)=>+a.price<=+b.price?a:b):null; const shown=ch||best; const qty=+i.qty||1;
+    const sub=[i.roomId?esc(roomName(i.roomId)):'', shown?esc(shown.supplier||'Supplier')+(qs.length>1?` · ${qs.length} quotes`:''):(i.estimate?'estimate':'no quote yet')].filter(Boolean).join(' · ');
+    return `<div class="bi" data-item="${i.id}"><div class="bi-t"><b>${esc(i.name)}</b><span>${sub}</span></div>
+      <div class="bi-r"><b class="num">${lineTotal(i)==null?'<span class="muted">—</span>':eur(lineTotal(i))}</b>${qty>1?`<span class="num">${qty} × ${eur(unitPrice(i))}</span>`:''}</div><span class="pill ${i.status||'idea'}">${IST[i.status||'idea'].label}</span></div>`; };
+  let body=''; for(const c of CATS){ const l=list.filter(i=>i.category===c.key).sort((a,b)=>(a.created||0)-(b.created||0)); if(!l.length) continue;
+    body+=`<details class="bgrp" data-fold="b-${c.key}" ${foldOpen('b-'+c.key,true)}><summary><span>${esc(c.label)} <i class="muted">${l.length}</i></span><b class="num">${eur(sum(l))}</b></summary>${l.map(row).join('')}</details>`; }
+  $('#main').innerHTML=`<div class="page bpage">
+   <div class="bsum">
+     <div class="bsum-top"><div><span class="k">Planned spend</span><span class="v num">${eur(planned)}</span></div><button class="btn primary" type="button" id="addItem">+ Add item</button></div>
+     <div class="bbar" title="Paid · ordered · still to buy"><i class="p" style="width:${pc(paid)}%"></i><i class="o" style="width:${pc(committed)}%"></i></div>
+     <div class="bleg"><span><i class="p"></i>Paid <b class="num">${eur(paid)}</b></span><span><i class="o"></i>Ordered <b class="num">${eur(committed)}</b></span><span><i></i>To buy <b class="num">${eur(Math.max(0,planned-paid-committed))}</b></span>${unpriced?`<span class="warnt">${unpriced} without a price</span>`:''}</div>
    </div>
-   <div class="toolbar"><input class="inp" id="bq" type="search" placeholder="Search items or suppliers" value="${esc(f.q)}" style="width:230px" aria-label="Search items">
-     <select class="inp" id="bcat" aria-label="Category"><option value="">All categories</option>${CATS.map(c=>`<option value="${c.key}" ${f.cat===c.key?'selected':''}>${esc(c.label)}</option>`).join('')}</select>
-     <select class="inp" id="broom" aria-label="Room"><option value="">All rooms</option>${roomList().map(r=>`<option value="${r.id}" ${f.room===r.id?'selected':''}>${esc(r.name)}</option>`).join('')}</select>
-     <button class="btn primary" type="button" id="addItem" style="margin-left:auto">+ Add item to buy</button></div>
-   <div class="budget-grid">
-     <div class="tbl-wrap">${list.length?`<table class="btbl"><thead><tr><th>Item</th><th>Supplier</th><th class="r">Qty</th><th class="r">Unit</th><th class="r">Total</th><th>Status</th></tr></thead><tbody>${body}</tbody></table>`:`<div class="empty" style="background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:18px">${all.length?'No items match these filters.':'Nothing here yet. Add the things you want to buy, such as the kitchen, appliances, light fittings or plaster, then log each quote you get and where it is from.'}</div>`}</div>
-     <div class="tile" style="gap:8px"><span class="k">By category</span>${byCat.length?byCat.sort((a,b)=>b.t-a.t).map(c=>`<div style="display:grid;grid-template-columns:1fr auto;gap:2px 8px;font-size:12.5px;cursor:pointer" data-bcat="${c.key}"><span>${esc(c.label)}</span><span class="num mono">${eur(c.t)}</span><div class="bar" style="grid-column:span 2;height:6px"><i style="width:${c.t/max*100}%;background:var(--accent)"></i></div></div>`).join(''):'<span class="muted" style="font-size:12.5px">Totals per category appear here.</span>'}</div>
-   </div></div>`;
+   <div class="bchips"><button type="button" data-bcat="" aria-pressed="${!f.cat}">All</button>${byCat.map(c=>`<button type="button" data-bcat="${c.key}" aria-pressed="${f.cat===c.key}">${esc(c.label)} <span class="num">${eur(c.t)}</span></button>`).join('')}</div>
+   <div class="bfilt"><input class="inp" id="bq" type="search" placeholder="Search items or suppliers" value="${esc(f.q)}" aria-label="Search items">
+     <select class="inp" id="broom" aria-label="Room"><option value="">All rooms</option>${roomList().map(r=>`<option value="${r.id}" ${f.room===r.id?'selected':''}>${esc(r.name)}</option>`).join('')}</select></div>
+   ${list.length?body:`<div class="empty bempty">${all.length?'No items match these filters.':'Nothing here yet. Add the things you want to buy, such as the kitchen, appliances, light fittings or plaster, then log each quote you get and where it is from.'}</div>`}
+  </div>`;
 }
 function openItem(id){
   const base=id?clone(S.items[id]):{name:'',category:'other',roomId:UI.view==='house'&&UI.room?UI.room:'',qty:1,status:'idea',estimate:'',notes:'',quotes:[],chosen:'',created:Date.now()};
@@ -1798,7 +1826,7 @@ function handleExtraChange(t){
   if(t.dataset.circvis){ if(t.checked) delete UI.hiddenCircs[t.dataset.circvis]; else UI.hiddenCircs[t.dataset.circvis]=true; if(UI.planSel&&S.points[UI.planSel]&&(S.points[UI.planSel].circuitId||'none')===t.dataset.circvis&&!t.checked) UI.planSel=null; renderPlans(); return true; }
   if(t.id==='ptVar'&&UI.planSel){ const pt=clone(S.points[UI.planSel]); const v=(VARIANTS[pt.type]||[]).find(x=>x.k===t.value); const oldV=varOf(pt); pt.variant=t.value; UI.lastVariant[pt.type]=t.value; if(v&&(pt.height===''||pt.height==null||(oldV&&+pt.height===+defaultHeight(oldV,S.rooms[pt.roomId])))) pt.height=defaultHeight(v,S.rooms[pt.roomId]); savePoint(UI.planSel,pt); return true; }
   if(t.id==='ptH'&&UI.planSel){ const pt=clone(S.points[UI.planSel]); pt.height=t.value===''?'':Math.max(0,Number(t.value)); savePoint(UI.planSel,pt); return true; }
-  if(t.id==='bcat'){ UI.bf.cat=t.value; renderBudget(); return true; }
+
   if(t.id==='broom'){ UI.bf.room=t.value; renderBudget(); return true; }
   if(t.dataset.expd){ UI.exp.disc[t.dataset.expd]=t.checked; return true; }
   if(t.dataset.expl!=null){ UI.exp.levels[Number(t.dataset.expl)]=t.checked; return true; }
