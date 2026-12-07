@@ -690,7 +690,7 @@ document.addEventListener('wheel',e=>{ if(e.ctrlKey&&!e.target.closest(ZOOM_OK))
 document.addEventListener('keydown',e=>{ if((e.ctrlKey||e.metaKey)&&['+','=','-','0'].includes(e.key)) e.preventDefault(); });
 document.addEventListener('touchmove',e=>{ if(e.touches&&e.touches.length>1&&!e.target.closest(ZOOM_OK)) e.preventDefault(); },{passive:false});
 /* ---------- Constants ---------- */
-const APP_VERSION='2026-12-07.33';
+const APP_VERSION='2026-12-07.34';
 const SECTORS=[
   {key:'walls',label:'Plastering & wall works',color:'#a47a45'},
   {key:'electrical',label:'Electrical',color:'#d29500'},
@@ -967,7 +967,18 @@ const WALLFIN={auto:'Theme colour',plaster:'Plaster',limestone:'Exposed limeston
 const isStairRoom=r=>/(^|[^a-z])stair/i.test(r.name||'');
 const isWell=r=>!!(r&&r.stairs&&r.stairs.type==='well');
 const boxOverlap=(a,b)=>Math.min(a.x+a.w,b.x+b.w)-Math.max(a.x,b.x)>.3&&Math.min(a.y+a.d,b.y+b.d)-Math.max(a.y,b.y)>.3;
-function stairsBelow(r){ if(!isWell(r)||r.level<1) return []; const Hb=+(S.meta.heights||[])[r.level-1]||2.7; return roomList().filter(o=>o.level===r.level-1&&boxOverlap(o,r)).flatMap(o=>stairSteps(o,Hb).map(p=>({...p,below:Hb}))); }
+function stairArea(o){ const sc=o.stairs||{}; return (sc.type==='u'||sc.type==='l')?{x:o.x+(+sc.ax||0),y:o.y+(+sc.ay||0),w:+sc.aw||o.w,d:+sc.ad||o.d}:{x:o.x,y:o.y,w:o.w,d:o.d}; }
+// the stairs from the floor below, moved to sit exactly in this stairwell when the two floors' plans are a little offset
+function stairsBelow(r){ if(!isWell(r)||r.level<1) return []; const Hb=+(S.meta.heights||[])[r.level-1]||2.7; return roomList().filter(o=>o.level===r.level-1&&boxOverlap(o,r)).flatMap(o=>{ const A=stairArea(o); const al=(a0,aw,b0,bw)=>Math.abs(aw-bw)<.35&&Math.abs(b0-a0)<1.5?b0-a0:0; const dx=al(A.x,A.w,r.x,r.w), dy=al(A.y,A.d,r.y,r.d);
+  return stairSteps(o,Hb).map(p=>({...p,x:p.x+dx,y:p.y+dy,below:Hb,spiral:p.spiral?{...p.spiral,cx:p.spiral.cx+dx,cy:p.spiral.cy+dy}:p.spiral})); }); }
+// where a railing on this level is open because the stairs arrive there: [{s0,s1}] along the edge
+function railGaps(lv,e){ const out=[]; for(const w of roomList().filter(o=>o.level===lv&&isWell(o))){ const st=stairsBelow(w); const T=st[st.length-1]; if(!T||T.spiral) continue; const q=[T.x+Math.cos(T.ang)*(T.t/2+.05),T.y+Math.sin(T.ang)*(T.t/2+.05)];
+  if(Math.abs((q[0]-e.a[0])*e.n[0]+(q[1]-e.a[1])*e.n[1])>.3) continue; const s=(T.x-e.a[0])*e.d[0]+(T.y-e.a[1])*e.d[1]; if(s<-T.w||s>e.L+T.w) continue; out.push({s0:Math.max(0,s-T.w/2),s1:Math.min(e.L,s+T.w/2)}); } return out; }
+function railSegs(lv,e){ const g=railGaps(lv,e).sort((a,b)=>a.s0-b.s0); const out=[]; let s=0; for(const x of g){ if(x.s0-s>.05) out.push([s,x.s0]); s=Math.max(s,x.s1); } if(e.L-s>.05) out.push([s,e.L]); return out; }
+// handrail along the open (inner) side of a flight of stairs, from the first post to the top; z0 = floor the stairs start on
+function stairHandrail(scene,st,z0,m){ if(!st.length||st[0].spiral) return; const P=st.map(p=>[p.x+p.px*(p.w/2-.04),p.z1+z0+.06+.9,p.y+p.py*(p.w/2-.04)]);
+  const T=st[st.length-1]; P.push([P[P.length-1][0]+Math.cos(T.ang)*T.t/2,P[P.length-1][1],P[P.length-1][2]+Math.sin(T.ang)*T.t/2]);
+  for(let i=1;i<P.length;i++){ const a=new THREE.Vector3(...P[i-1]), b=new THREE.Vector3(...P[i]); const L=a.distanceTo(b); if(L<.005) continue; const c=new THREE.Mesh(new THREE.CylinderGeometry(.025,.025,L+.02,8),m); c.position.copy(a).add(b).multiplyScalar(.5); c.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),b.clone().sub(a).normalize()); scene.add(c); } }
 const wellAbove=r=>roomList().some(o=>o.level===r.level+1&&isWell(o)&&boxOverlap(o,r));
 function stairCfg(r){ const s=r.stairs||{}; const type=s.type||(isStairRoom(r)?'curved':'none'); if(type==='none') return null; const es=roomEdges(r);
   let e=es.find(x=>x.k===s.wall); if(!e){ let outer=new Set(); try{ outer=new Set(wallBands(r.level).filter(x=>x.room.id===r.id&&!x.e.inner).map(x=>x.e.k)); }catch(_){} e=es.reduce((a,b)=>{ const sa=a.L+(outer.has(a.k)?100:0), sb=b.L+(outer.has(b.k)?100:0); return sb>sa?b:a; },es[0]); } return {type,e,rev:!!s.rev,width:+s.width||Math.min(1.0,Math.max(.7,Math.min(r.w,r.d)*.8))}; }
@@ -989,7 +1000,7 @@ function spiralSteps(r,H){ const sc=r.stairs||{}; const [cx,cy]=polyCentroid(roo
   for(let i=0;i<n;i++){ const a=a0+D*(i+.5); const rm=R0*.55; const x=cx+Math.cos(a)*rm, y=cy+Math.sin(a)*rm; const tx=-Math.sin(a)*Math.sign(D), ty=Math.cos(a)*Math.sign(D);
     out.push({x,y,w:R0*.95,t:Math.abs(D)*R0*.8,ang:Math.atan2(ty,tx),z1:rise*(i+1),px:Math.cos(a),py:Math.sin(a),spiral:{cx,cy,R:R0}}); }
   return out; }
-function stairSteps(r,H){ if(isWell(r)) return []; if(r.stairs&&r.stairs.type==='spiral') return spiralSteps(r,H); if(r.stairs&&(r.stairs.type==='u'||r.stairs.type==='l')) return uStairSteps(r,H); const c=stairCfg(r); if(!c) return []; const {e,type,width:W}=c; const n=Math.max(8,Math.round(H/.185)); const rise=H/n;
+function stairSteps(r,H){ if(isWell(r)) return []; H=H+.25; /* = SLAB: stairs climb the room height plus the floor slab, so the top step is level with the floor above */ if(r.stairs&&r.stairs.type==='spiral') return spiralSteps(r,H); if(r.stairs&&(r.stairs.type==='u'||r.stairs.type==='l')) return uStairSteps(r,H); const c=stairCfg(r); if(!c) return []; const {e,type,width:W}=c; const n=Math.max(8,Math.round(H/.185)); const rise=H/n;
   const a=c.rev?e.b:e.a, d=c.rev?[-e.d[0],-e.d[1]]:e.d, nn=e.n; const steps=[];
   if(type==='straight'){ const tread=Math.min(.28,(e.L-.15)/n); for(let i=0;i<n;i++){ const s=.05+tread*(i+.5); steps.push({x:a[0]+d[0]*s+nn[0]*(W/2+.02),y:a[1]+d[1]*s+nn[1]*(W/2+.02),w:W,t:tread,ang:Math.atan2(d[1],d[0]),z1:rise*(i+1),px:nn[0],py:nn[1]}); } }
   else { const turn=Math.max(3,Math.round(n*.28)), str=n-turn; const R=W*.55; const tread=Math.min(.28,Math.max(.18,(e.L-.1-R-W/2)/Math.max(1,str)));
@@ -1225,9 +1236,10 @@ function buildWalk(){
   const winList=[];
   const railMat=mat({color:'#1c1c1c',roughness:.4,metalness:.5});
   for(const {room:r,e,band} of wallBands(lv)){ if(e.kind!=='wall'){ if(e.kind==='railing'&&(!e.nb||r.id<e.nb)){ const off=e.centered?0:e.w; const A=[e.a[0]-e.n[0]*off,e.a[1]-e.n[1]*off], ang=-Math.atan2(e.d[1],e.d[0]);
-        const top=new THREE.Mesh(new THREE.BoxGeometry(e.L,.05,.06),railMat); top.position.set(A[0]+e.d[0]*e.L/2,.06+.95,A[1]+e.d[1]*e.L/2); top.rotation.y=ang; scene.add(top);
-        const n=Math.max(2,Math.round(e.L/.12)); for(let i=0;i<=n;i++){ const s0=.03+(e.L-.06)*i/n; const post=new THREE.Mesh(new THREE.CylinderGeometry(.01,.01,.92,6),railMat); post.position.set(A[0]+e.d[0]*s0,.06+.47,A[1]+e.d[1]*s0); scene.add(post); }
-        const base=new THREE.Mesh(new THREE.BoxGeometry(e.L,.06,Math.max(.06,e.t*.6)),mat({color:'#e6dcc6'})); base.position.set(A[0]+e.d[0]*e.L/2,.09,A[1]+e.d[1]*e.L/2); base.rotation.y=ang; scene.add(base); } continue; }
+        for(const [g0,g1] of railSegs(lv,e)){ const Lg=g1-g0, mid=(g0+g1)/2;
+        const top=new THREE.Mesh(new THREE.BoxGeometry(Lg,.05,.06),railMat); top.position.set(A[0]+e.d[0]*mid,.06+.95,A[1]+e.d[1]*mid); top.rotation.y=ang; scene.add(top);
+        const n=Math.max(2,Math.round(Lg/.12)); for(let i=0;i<=n;i++){ const s0=g0+.03+(Lg-.06)*i/n; const post=new THREE.Mesh(new THREE.CylinderGeometry(.01,.01,.92,6),railMat); post.position.set(A[0]+e.d[0]*s0,.06+.47,A[1]+e.d[1]*s0); scene.add(post); }
+        const base=new THREE.Mesh(new THREE.BoxGeometry(Lg,.06,Math.max(.06,e.t*.6)),mat({color:'#e6dcc6'})); base.position.set(A[0]+e.d[0]*mid,.09,A[1]+e.d[1]*mid); base.rotation.y=ang; scene.add(base); } } continue; }
     if(e.w<=.005) continue; const wf=(r.finish&&r.finish.wall)||'auto'; const base=wf==='limestone'?limestone:plaster; const inner=wf==='auto'&&featureKey[r.id]===e.k?feature:base; const mats=[inner,e.inner?base:stone,e.inner?base:stone];
     const cuts=[]; for(const o of ops){ const dist=p=>Math.abs((p[0]-e.a[0])*e.n[0]+(p[1]-e.a[1])*e.n[1]); if(dist(o.p0)>e.t+.06||dist(o.p1)>e.t+.06) continue;
       const s=p=>(p[0]-e.a[0])*e.d[0]+(p[1]-e.a[1])*e.d[1]; let s0=Math.min(s(o.p0),s(o.p1)), s1=Math.max(s(o.p0),s(o.p1)); if(s1<0||s0>e.L) continue; cuts.push({s0:Math.max(0,s0),s1:Math.min(e.L,s1),type:o.type}); }
@@ -1253,7 +1265,9 @@ function buildWalk(){
   // stairwells: show the stairs coming up from the floor below, with the walls of the well
   const wellMat=mat({color:'#e6dcc6',roughness:.7});
   for(const r of rs.filter(isWell)){ const st=stairsBelow(r); if(!st.length) continue; const Hb=st[0].below+SLAB; const r0=st[0].z1;
-    st.forEach(p=>{ const hh=Math.min(p.z1,r0+.2); const m=new THREE.Mesh(new THREE.BoxGeometry(p.t,hh,p.w),wellMat); m.position.set(p.x,p.z1-hh/2+.06-Hb,p.y); m.rotation.y=-p.ang; m.receiveShadow=true; scene.add(m); });
+    st.forEach(p=>{ const hh=Math.min(p.z1,r0+.2); const m=new THREE.Mesh(new THREE.BoxGeometry(p.t,hh,p.w),wellMat); m.position.set(p.x,p.z1-hh/2+.06-Hb,p.y); m.rotation.y=-p.ang; m.receiveShadow=true; scene.add(m);
+      if(!p.spiral&&p.z1-Hb>-2.4){ const post=new THREE.Mesh(new THREE.CylinderGeometry(.012,.012,.9,6),railMat); post.position.set(p.x+p.px*(p.w/2-.04),p.z1-Hb+.06+.45,p.y+p.py*(p.w/2-.04)); scene.add(post); } });
+    stairHandrail(scene,st,-Hb,railMat);
     for(const {room:o,e,band} of wallBands(lv-1).filter(x=>boxOverlap(x.room,r)&&x.e.kind==='wall')){ const m=new THREE.Mesh(prismGeo([e.a,e.b,band[2],band[3]],-Hb,0),[plaster,plaster,plaster]); scene.add(m); }
     const rim=new THREE.Mesh(new THREE.BoxGeometry(r.w,.04,r.d),mat({color:'#3a3530'})); rim.position.set(r.x+r.w/2,-Hb,r.y+r.d/2); scene.add(rim); }
   // looking up a stairwell from below: continue the walls up to the next ceiling
@@ -1265,6 +1279,7 @@ function buildWalk(){
   for(const r of rs){ const st=stairSteps(r,H); allSteps.push(...st); const rise0=st.length?st[0].z1:.18; st.forEach((p,i)=>{ const hh=Math.min(p.z1,rise0+.2); const m=new THREE.Mesh(new THREE.BoxGeometry(p.t,hh,p.w),stairMat); m.position.set(p.x,p.z1-hh/2+.06,p.y); m.rotation.y=-p.ang; m.castShadow=true; m.receiveShadow=true; scene.add(m);
       const nose=new THREE.Mesh(new THREE.BoxGeometry(p.t+.01,.03,p.w+.01),mat({color:'#d8ccb3',roughness:.6})); nose.position.set(p.x,p.z1+.06-.015,p.y); nose.rotation.y=-p.ang; scene.add(nose);
       const bx=p.x+p.px*(p.w/2-.04), by=p.y+p.py*(p.w/2-.04); const post=new THREE.Mesh(new THREE.CylinderGeometry(.012,.012,.9,6),rail); post.position.set(bx,p.z1+.06+.45,by); scene.add(post); });
+    stairHandrail(scene,st,0,rail);
     if(st[0]&&st[0].spiral){ const sp=st[0].spiral; const pole=new THREE.Mesh(new THREE.CylinderGeometry(.05,.05,H,12),rail); pole.position.set(sp.cx,H/2+.06,sp.cy); pole.castShadow=true; scene.add(pole); }
     for(let i=0;i+1<st.length;i++){ const p=st[i], q=st[i+1]; const A=new THREE.Vector3(p.x+p.px*(p.w/2-.04),p.z1+.96,p.y+p.py*(p.w/2-.04)), B=new THREE.Vector3(q.x+q.px*(q.w/2-.04),q.z1+.96,q.y+q.py*(q.w/2-.04)); const L=A.distanceTo(B); const h=new THREE.Mesh(new THREE.CylinderGeometry(.022,.022,L,8),rail); h.position.copy(A).add(B).multiplyScalar(.5); h.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),B.clone().sub(A).normalize()); scene.add(h); } }
   // furniture
@@ -1976,7 +1991,7 @@ function planG(lv,o={}){
     const c=st.map(p=>`${p.x.toFixed(2)},${p.y.toFixed(2)}`).join(' '); g+=`<polyline points="${c}" fill="none" stroke="var(--ink)" stroke-width=".02" pointer-events="none"/>`; const L=st[st.length-1], P2=st[st.length-2]||L;
     g+=`<text x="${st[0].x}" y="${st[0].y}" font-size=".16" font-weight="700" text-anchor="middle" dominant-baseline="middle" fill="var(--ink)" pointer-events="none">UP</text><circle cx="${L.x}" cy="${L.y}" r=".05" fill="var(--ink)" pointer-events="none"/>`; }
   const bands=wallBands(lv);
-  for(const {room:r,e,band} of bands){ if(e.kind!=='wall'){ if(e.kind==='railing'&&(!e.nb||r.id<e.nb)){ const off=e.centered?0:e.w; g+=`<line x1="${e.a[0]-e.n[0]*off}" y1="${e.a[1]-e.n[1]*off}" x2="${e.b[0]-e.n[0]*off}" y2="${e.b[1]-e.n[1]*off}" stroke="var(--ink)" stroke-width=".045" stroke-dasharray=".12 .07" pointer-events="none"/>`; } continue; } const ws=o.walls?wallState((r.walls||{})[e.k]):null;
+  for(const {room:r,e,band} of bands){ if(e.kind!=='wall'){ if(e.kind==='railing'&&(!e.nb||r.id<e.nb)){ const off=e.centered?0:e.w; const ax=e.a[0]-e.n[0]*off, ay=e.a[1]-e.n[1]*off; for(const [g0,g1] of railSegs(lv,e)) g+=`<line x1="${ax+e.d[0]*g0}" y1="${ay+e.d[1]*g0}" x2="${ax+e.d[0]*g1}" y2="${ay+e.d[1]*g1}" stroke="var(--ink)" stroke-width=".045" stroke-dasharray=".12 .07" pointer-events="none"/>`; } continue; } const ws=o.walls?wallState((r.walls||{})[e.k]):null;
     g+=`<polygon points="${ptsAttr(band)}" fill="${ws?ws.color:(e.inner?'var(--wall-in, var(--wall-top))':'var(--wall-top)')}" stroke="${ws?ws.color:'var(--wall-top)'}" stroke-width=".01" pointer-events="none"/>`; }
   for(const r of rs){ for(const op of (r.openings||[])){ const q=openingGeom(r,op); if(!q) continue; const bw=(bands.find(x=>x.room.id===r.id&&x.e.k===op.wall)||{e:{w:.2,t:.2,inner:false}}).e; const back=bw.centered?bw.t/2+.01:(bw.inner?bw.t:bw.w)+.01, front=bw.centered?bw.t/2+.01:.01; const nx=q.n[0]*back, ny=q.n[1]*back;
       g+=`<polygon points="${ptsAttr([[q.p0[0]+q.n[0]*front,q.p0[1]+q.n[1]*front],[q.p1[0]+q.n[0]*front,q.p1[1]+q.n[1]*front],[q.p1[0]-q.n[0]*back,q.p1[1]-q.n[1]*back],[q.p0[0]-q.n[0]*back,q.p0[1]-q.n[1]*back]])}" fill="var(--panel)" pointer-events="none"/>`;
