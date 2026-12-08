@@ -540,6 +540,21 @@ details.bgrp>summary i{font-style:normal;font-weight:500;font-size:12px}
 .quote{border:1px solid var(--line);border-radius:8px;padding:8px;display:grid;grid-template-columns:auto 1fr 110px auto;gap:6px 8px;align-items:center}
 .quote.chosen{border-color:var(--good);background:color-mix(in srgb,var(--good) 7%,var(--panel))}
 .quote .wide{grid-column:2 / span 3;display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.qtabs{display:flex;gap:6px;align-items:center;margin-bottom:8px;flex-wrap:wrap}
+.qtabs [data-qmode]{border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:999px;padding:6px 12px;font:600 12px var(--body);cursor:pointer}
+.qtabs [data-qmode].on{background:var(--ink);color:var(--panel);border-color:var(--ink)}
+.cmp{overflow-x:auto;border:1px solid var(--line);border-radius:8px;-webkit-overflow-scrolling:touch}
+.cmp table{border-collapse:collapse;font-size:13px;min-width:100%}
+.cmp th,.cmp td{padding:7px 9px;border-bottom:1px solid var(--line);vertical-align:top;text-align:left;min-width:140px;max-width:220px}
+.cmp tbody th{position:sticky;left:0;background:var(--paper);font:600 11px var(--body);letter-spacing:.04em;text-transform:uppercase;color:var(--muted);min-width:78px;width:78px;z-index:1}
+.cmp thead th{font-weight:700;background:var(--paper)}
+.cmp thead th:first-child{position:sticky;left:0;z-index:2}
+.cmp .ch{background:color-mix(in srgb,var(--good) 9%,var(--panel))}
+.cmp thead .best,.cmp .cbadge{display:block;margin-top:2px}
+.cmp .cbadge{font:600 10px var(--display);color:var(--good);letter-spacing:.06em;text-transform:uppercase}
+.cmp .pc{margin:2px 0;line-height:1.3}.cmp .pc.pro,.cmp .good{color:var(--good)}.cmp .pc.con,.cmp .bad{color:#c0392b}
+.quote .qpc{resize:vertical;min-height:44px;font-size:13px}
+.quote .qpc.pro{border-left:3px solid var(--good)}.quote .qpc.con{border-left:3px solid #c0392b}
 .quote .best{font:600 10px var(--display);color:var(--good);letter-spacing:.06em;text-transform:uppercase}
 .export{border:1px solid var(--line);border-radius:8px;padding:10px;display:flex;flex-direction:column;gap:6px;background:var(--paper)}
 .export label{display:flex;gap:8px;align-items:center;font-size:13px}
@@ -699,7 +714,7 @@ document.addEventListener('wheel',e=>{ if(e.ctrlKey&&!e.target.closest(ZOOM_OK))
 document.addEventListener('keydown',e=>{ if((e.ctrlKey||e.metaKey)&&['+','=','-','0'].includes(e.key)) e.preventDefault(); });
 document.addEventListener('touchmove',e=>{ if(e.touches&&e.touches.length>1&&!e.target.closest(ZOOM_OK)) e.preventDefault(); },{passive:false});
 /* ---------- Constants ---------- */
-const APP_VERSION='2026-12-08.51';
+const APP_VERSION='2026-12-08.52';
 const SECTORS=[
   {key:'walls',label:'Plastering & wall works',color:'#a47a45'},
   {key:'electrical',label:'Electrical',color:'#d29500'},
@@ -2412,8 +2427,26 @@ function openItem(id){
     <input class="inp" data-q="${i}" data-qf="supplier" value="${esc(q.supplier)}" placeholder="Supplier / shop" aria-label="Supplier">
     <input class="inp" data-q="${i}" data-qf="price" type="number" step="0.01" min="0" value="${esc(q.price)}" placeholder="€ per unit" aria-label="Price per unit">
     <button class="btn ghost small" type="button" data-qdel="${i}" aria-label="Remove quote">✕</button>
-    <div class="wide"><input class="inp" data-q="${i}" data-qf="url" value="${esc(q.url||'')}" placeholder="Link or phone" aria-label="Link" inputmode="url"><input class="inp" data-q="${i}" data-qf="note" value="${esc(q.note||'')}" placeholder="Note (delivery, VAT, lead time)" aria-label="Note"><input class="inp" data-q="${i}" data-qf="size" value="${esc(q.size||'')}" placeholder="Size W × D × H (e.g. 450 × 115 × 186 mm)" aria-label="Size">
+    <div class="wide"><input class="inp" data-q="${i}" data-qf="url" value="${esc(q.url||'')}" placeholder="Link or phone" aria-label="Link" inputmode="url"><input class="inp" data-q="${i}" data-qf="note" value="${esc(q.note||'')}" placeholder="Note (delivery, VAT, lead time)" aria-label="Note"><input class="inp" data-q="${i}" data-qf="size" style="grid-column:span 2" value="${esc(q.size||'')}" placeholder="Size W × D × H (e.g. 450 × 115 × 186 mm)" aria-label="Size">
+    <textarea class="inp qpc pro" data-q="${i}" data-qf="pros" rows="2" placeholder="Pros, one per line (e.g. 5-year warranty)" aria-label="Pros">${esc(q.pros||'')}</textarea><textarea class="inp qpc con" data-q="${i}" data-qf="cons" rows="2" placeholder="Cons, one per line (e.g. 3-week wait)" aria-label="Cons">${esc(q.cons||'')}</textarea>
     <span style="grid-column:span 2;display:flex;gap:8px;align-items:center;font-size:12px">${q.file?`<a href="${esc(q.file.url||'/_blob/'+q.file.id)}" target="_blank" rel="noopener">${esc(q.file.name||'Quote file')}</a>`:''}${CAP.assets?`<label class="btn small ghost" for="qfile${i}">${q.file?'Replace file':'Attach quote PDF / photo'}</label><input id="qfile${i}" data-qfile="${i}" type="file" accept="image/*,application/pdf" hidden>`:''}${best?'<span class="best">Cheapest</span>':''}${q.url&&/^https?:\/\//.test(q.url)?`<a class="qopen" href="${esc(q.url)}" target="_blank" rel="noopener">Open ${esc(parseLink(q.url)?.supplier||'link')} ↗</a>`:''}</span></div></div>`;
+  let qmode=(it.quotes||[]).filter(q=>q.supplier||q.price!=='').length>=2?'compare':'edit';
+  const lines=t=>String(t||'').split(/\n+/).map(x=>x.replace(/^[-•*✓✗+\s]+/,'').trim()).filter(Boolean);
+  const cmpHTML=min=>{ const qty=+it.qty||1; const qs=it.quotes;
+    const cell=(f)=>qs.map((q,i)=>`<td class="${it.chosen===q.id?'ch':''}">${f(q,i)}</td>`).join('');
+    const pr=q=>q.price!==''&&!isNaN(+q.price)?+q.price:null;
+    const nP=q=>lines(q.pros).length, nC=q=>lines(q.cons).length;
+    return `<div class="cmp"><table><thead><tr><th></th>${qs.map((q,i)=>`<th class="${it.chosen===q.id?'ch':''}">${esc(q.supplier||'Quote '+(i+1))}${it.chosen===q.id?'<span class="cbadge">Chosen</span>':''}${min!=null&&pr(q)===min&&qs.length>1?'<span class="best">Cheapest</span>':''}</th>`).join('')}</tr></thead><tbody>
+      <tr><th>Price / unit</th>${cell(q=>pr(q)!=null?`<b class="num">${eur(pr(q))}</b>`:'<span class="muted">no price</span>')}</tr>
+      ${qty!==1?`<tr><th>Total × ${qty}</th>${cell(q=>pr(q)!=null?`<span class="num">${eur(pr(q)*qty)}</span>`:'')}</tr>`:''}
+      <tr><th>vs cheapest</th>${cell(q=>pr(q)==null||min==null?'':pr(q)===min?'<span class="good">—</span>':`<span class="bad num">+${eur((pr(q)-min)*qty)}</span>`)}</tr>
+      <tr><th>Size</th>${cell(q=>esc(q.size||'')||'<span class="muted">–</span>')}</tr>
+      <tr><th>Notes</th>${cell(q=>esc(q.note||'')||'<span class="muted">–</span>')}</tr>
+      <tr><th>Pros</th>${cell(q=>lines(q.pros).map(x=>`<div class="pc pro">✓ ${esc(x)}</div>`).join('')||'<span class="muted">–</span>')}</tr>
+      <tr><th>Cons</th>${cell(q=>lines(q.cons).map(x=>`<div class="pc con">✗ ${esc(x)}</div>`).join('')||'<span class="muted">–</span>')}</tr>
+      <tr><th>Score</th>${cell(q=>`<span class="good">${nP(q)} ✓</span> · <span class="bad">${nC(q)} ✗</span>`)}</tr>
+      <tr><th></th>${cell((q,i)=>`${q.url&&/^https?:\/\//.test(q.url)?`<a class="qopen" href="${esc(q.url)}" target="_blank" rel="noopener">Open ↗</a> `:''}${q.file?`<a href="${esc(q.file.url||'/_blob/'+q.file.id)}" target="_blank" rel="noopener">File</a> `:''}${it.chosen===q.id?'':`<button class="btn small" type="button" data-qpick="${q.id}">Choose</button>`}`)}</tr>
+    </tbody></table></div>`; };
   const draw=()=>{ const prices=it.quotes.filter(q=>q.price!==''&&!isNaN(+q.price)).map(q=>+q.price); const min=prices.length?Math.min(...prices):null;
     ov.innerHTML=`<form class="modal" style="width:min(680px,100%)" id="itemForm"><h2>${id?'Edit item':'New item to buy'}</h2>
     <label class="f" for="ifName">Item<input id="ifName" value="${esc(it.name)}" placeholder="e.g. Kitchen units and worktop, LED downlights ×12, Gypsum plaster 25 kg" required></label>
@@ -2427,8 +2460,9 @@ function openItem(id){
     <div><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><h3 style="font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)">Quotes</h3><button class="btn small" type="button" id="qAdd">+ Add quote</button></div>
       <div class="qlink"><input class="inp" id="qLinkIn" type="url" inputmode="url" placeholder="Paste a product link to add a quote" aria-label="Product link"><button class="btn small primary" type="button" id="qLinkGo">Add from link</button></div>
       <div class="muted" id="qLinkMsg" style="font-size:12px;min-height:0">${esc(UI._lmsg||'')}</div>
-    <div class="quotes">${it.quotes.map((q,i)=>qRow(q,i,min!=null&&+q.price===min&&prices.length>1)).join('')||'<div class="empty">No quotes yet. Add one for each shop or supplier you ask.</div>'}</div>
-    ${it.quotes.length?'<p class="muted" style="font-size:12px;margin:6px 0 0">Tick the round button on the quote you go with. Until you do, the cheapest one counts towards your budget.</p>':''}</div>
+    ${it.quotes.length>=2?`<div class="qtabs"><button type="button" data-qmode="compare" class="${qmode==='compare'?'on':''}">⚖ Compare</button><button type="button" data-qmode="edit" class="${qmode==='edit'?'on':''}">✎ Edit quotes</button>${CAP.sample?'<button type="button" class="btn small ghost" id="qAI" style="margin-left:auto">✨ Suggest pros &amp; cons</button>':''}</div>`:''}
+    ${qmode==='compare'&&it.quotes.length>=2?cmpHTML(min)+'<p class="muted" style="font-size:12px;margin:6px 0 0">Add pros and cons under <b>Edit quotes</b>, one per line. Swipe sideways to see every quote.</p>':`<div class="quotes">${it.quotes.map((q,i)=>qRow(q,i,min!=null&&+q.price===min&&prices.length>1)).join('')||'<div class="empty">No quotes yet. Add one for each shop or supplier you ask.</div>'}</div>`}
+    ${it.quotes.length&&qmode==='edit'?'<p class="muted" style="font-size:12px;margin:6px 0 0">Tick the round button on the quote you go with. Until you do, the cheapest one counts towards your budget.</p>':''}</div>
     ${whereToBuyHTML(it)}
     <label class="f" for="ifNotes">Notes<textarea id="ifNotes" rows="2">${esc(it.notes||'')}</textarea></label>
     <div class="row-end">${id?`<button class="btn danger" type="button" id="ifDel">Delete</button>`:'<span></span>'}<span style="display:flex;gap:8px;align-items:center"><span class="muted num" id="ifTotal">${eur(lineTotal(it))}</span><button class="btn" type="button" id="ifCancel">Cancel</button><button class="btn primary" type="submit">Save</button></span></div></form>`; };
@@ -2443,10 +2477,13 @@ function openItem(id){
   ov.addEventListener('change',async e=>{ const t=e.target; if(t.dataset.qf==='url'&&parseLink(t.value)){ pull(); fillFromLink(it,+t.dataset.q,draw,ov,lmsg); return; } if(t.name==='chosen'){ pull(); if(it.status==='idea') it.status='quoted'; draw(); }
     if(t.dataset.qfile!=null){ const f=t.files[0]; if(!f||!CAP.assets) return; pull(); toast('Uploading '+f.name+'…'); try{ const a=await CAP.assets.upload(f); it.quotes[+t.dataset.qfile].file={id:a.id,url:a.url,name:f.name}; draw(); toast('Quote file attached.'); }catch(err){ toast('Could not upload that file. It must be under 20 MB.'); } } });
   ov.addEventListener('click',e=>{ const t=e.target; if(t===ov||t.id==='ifCancel'){ close(); return; }
+    const qm=t.closest('[data-qmode]'); if(qm){ pull(); qmode=qm.dataset.qmode; draw(); return; }
+    if(t.dataset.qpick){ pull(); it.chosen=t.dataset.qpick; if(it.status==='idea') it.status='quoted'; draw(); return; }
+    if(t.id==='qAI'){ pull(); qAsk(it,t,()=>{ qmode='compare'; draw(); }); return; }
     if(t.id==='wtbAI'){ pull(); wtbAsk(it,ov.querySelector('#wtbOut')); return; }
     if(t.id==='qLinkGo'){ pull(); const v=ov.querySelector('#qLinkIn').value; if(!parseLink(v)){ lmsg('That does not look like a web link. It should start with https://'); return; }
-      it.quotes.push({id:uid('q'),supplier:'',price:'',url:parseLink(v).url,note:'',date:todayISO()}); if(it.status==='idea') it.status='quoted'; fillFromLink(it,it.quotes.length-1,draw,ov,lmsg); return; }
-    if(t.id==='qAdd'){ pull(); it.quotes.push({id:uid('q'),supplier:'',price:'',url:'',note:'',date:todayISO()}); if(it.status==='idea') it.status='quoted'; draw(); const ins=ov.querySelectorAll('[data-qf="supplier"]'); ins[ins.length-1]?.focus(); return; }
+      qmode='edit'; it.quotes.push({id:uid('q'),supplier:'',price:'',url:parseLink(v).url,note:'',date:todayISO()}); if(it.status==='idea') it.status='quoted'; fillFromLink(it,it.quotes.length-1,draw,ov,lmsg); return; }
+    if(t.id==='qAdd'){ pull(); qmode='edit'; it.quotes.push({id:uid('q'),supplier:'',price:'',url:'',note:'',date:todayISO()}); if(it.status==='idea') it.status='quoted'; draw(); const ins=ov.querySelectorAll('[data-qf="supplier"]'); ins[ins.length-1]?.focus(); return; }
     if(t.dataset.qdel!=null){ pull(); const [q]=it.quotes.splice(+t.dataset.qdel,1); if(q&&q.id===it.chosen) it.chosen=''; draw(); return; }
     if(t.id==='ifDel'){ if(t.dataset.sure){ store.del('items',id); close(); } else { t.dataset.sure='1'; t.textContent='Click again to delete'; } } });
   ov.addEventListener('keydown',e=>{ if(e.key==='Escape') close(); });
@@ -3457,6 +3494,14 @@ function whereToBuyHTML(it){ const q=(it.name||'').trim(); if(!q) return '';
    <a href="https://www.google.com/search?q=${encodeURIComponent(q+' Malta shop')}" target="_blank" rel="noopener"><b>Search the web</b><span>"${esc(q)}" in Malta</span></a></div>
    ${CAP.sample?`<button class="btn small" type="button" id="wtbAI">Ask Claude for tips</button><div class="ai-out" id="wtbOut" style="display:none"></div>`:''}
    <p class="muted" style="font-size:11.5px;margin:4px 0 0">Found a price? Add it as a quote above.</p></details>`; }
+async function qAsk(it,btn,done){ const qs=it.quotes; btn.disabled=true; btn.textContent='Thinking…';
+  const list=qs.map((q,i)=>`${i+1}. ${q.supplier||'Supplier'} — €${q.price||'?'}${q.size?' — size '+q.size:''}${q.note?' — '+q.note:''}${q.url?' — '+q.url:''}${q.pros?' — known pros: '+q.pros.replace(/\n/g,'; '):''}${q.cons?' — known cons: '+q.cons.replace(/\n/g,'; '):''}`).join('\n');
+  try{ const r=await CAP.sample.text(`A homeowner in Malta is comparing quotes for: "${it.name}" (qty ${it.qty||1}).\nQuotes:\n${list}\nFor each quote give up to 3 short pros and up to 3 short cons (max 8 words each), comparing them against each other: price difference, size/fit, shop reliability, delivery and warranty where known. Don't invent specs you can't infer; say "check X" instead. Reply ONLY with JSON: [{"n":1,"pros":["..."],"cons":["..."]},...]`,{modelTier:'default'});
+    const m=String(r||'').match(/\[[\s\S]*\]/); const arr=m?JSON.parse(m[0]):[];
+    for(const a of arr){ const q=qs[(+a.n||0)-1]; if(!q) continue; const add=(k,v)=>{ const have=String(q[k]||'').split(/\n+/).map(x=>x.trim()).filter(Boolean); for(const x of (v||[])) if(x&&!have.some(h=>h.toLowerCase()===String(x).toLowerCase())) have.push(String(x).trim()); q[k]=have.join('\n'); }; add('pros',a.pros); add('cons',a.cons); }
+    toast(arr.length?'Added suggested pros and cons. Check them, then Save.':'No suggestions came back.'); }
+  catch(e){ toast(aiErr(e)); }
+  done(); }
 async function wtbAsk(it,out){ out.style.display=''; out.textContent='Thinking…';
   try{ const r=await CAP.sample.text(`A homeowner in Malta wants to buy: "${it.name}" (category: ${CAT[it.category]?.label||it.category}${it.roomId?', for the '+roomName(it.roomId):''}). In under 90 words: what to check or measure before buying (sizes, ratings, standards), and which kinds of shops in Malta usually stock it. Plain text, no headings.`,{modelTier:'default'}); out.textContent=String(r||'').trim(); }
   catch(e){ out.textContent=aiErr(e); } }
