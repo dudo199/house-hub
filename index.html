@@ -535,6 +535,7 @@ details.bgrp>summary i{font-style:normal;font-weight:500;font-size:12px}
 .pill.ordered{background:color-mix(in srgb,var(--warn) 18%,transparent);color:var(--warn)}
 .pill.paid,.pill.delivered{background:color-mix(in srgb,var(--good) 18%,transparent);color:var(--good)}
 .fl.wellf{outline:1.5px dashed rgba(80,60,30,.45);outline-offset:-1px}
+.sustep>summary{list-style:none;cursor:pointer;display:flex;flex-direction:column;gap:2px;padding:10px 0;border-bottom:1px solid var(--line)}.sustep>summary::-webkit-details-marker{display:none}.sustep>summary h2::after{content:' ▸';color:var(--muted);font-size:.8em}.sustep[open]>summary h2::after{content:' ▾'}.sustep>section{padding-top:10px}
 .xbar{display:flex;gap:6px;flex-wrap:wrap}.xbar .btn.on{border-color:var(--accent);color:var(--accent)}
 .rxb{display:flex;flex-direction:column;gap:8px}
 .bhide{display:flex;align-items:center;gap:8px;font-size:13px;margin:2px 0 10px;cursor:pointer}.bhide input{width:auto}.bhide .muted{font-size:12px}
@@ -718,7 +719,7 @@ document.addEventListener('wheel',e=>{ if(e.ctrlKey&&!e.target.closest(ZOOM_OK))
 document.addEventListener('keydown',e=>{ if((e.ctrlKey||e.metaKey)&&['+','=','-','0'].includes(e.key)) e.preventDefault(); });
 document.addEventListener('touchmove',e=>{ if(e.touches&&e.touches.length>1&&!e.target.closest(ZOOM_OK)) e.preventDefault(); },{passive:false});
 /* ---------- Constants ---------- */
-const APP_VERSION='2026-12-08.67';
+const APP_VERSION='2026-12-08.68';
 const SECTORS=[
   {key:'walls',label:'Plastering & wall works',color:'#a47a45'},
   {key:'electrical',label:'Electrical',color:'#d29500'},
@@ -2226,7 +2227,7 @@ function setupWarnings(lv){
   for(const r of rs) for(const o of (r.openings||[])){ const s=wallSeg(r,o.wall); if(s&&(+o.offset||0)+(+o.width||0)>s.L+.01) w.push(`A ${o.type} in ${r.name} runs past the end of the ${o.wall} wall (${s.L.toFixed(2)} m).`); }
   return w;
 }
-function renderSetup(){
+function renderSetup(){ if(UI.setupSel&&UI._suLastSel!==UI.setupSel){ UI.folds=UI.folds||{}; UI.folds['su-3']=true; } UI._suLastSel=UI.setupSel;
   const lv=UI.setupLevel; const rs=roomList().filter(r=>r.level===lv); const m=S.meta; const hs=m.heights||[2.9,2.9,2.4];
   if(UI.setupSel&&(!S.rooms[UI.setupSel]||S.rooms[UI.setupSel].level!==lv)) UI.setupSel=null;
   const sel=UI.setupSel?{id:UI.setupSel,...S.rooms[UI.setupSel]}:null;
@@ -2236,7 +2237,7 @@ function renderSetup(){
    <div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start;flex-wrap:wrap"><h2 style="font-size:22px">Setup your house</h2><button class="btn ${UI.setupUnlocked?'primary':''}" type="button" id="suLock">${UI.setupUnlocked?'✓ Done editing':'✎ Edit measurements'}</button></div>
    <div><p class="muted" style="margin:4px 0 0;font-size:13px">Enter your measurements once. Everything else (the 3D model, plans, PDFs and room progress) is drawn from this, and you can come back to adjust it any time. Measure in metres from the <b>front-left corner</b> of the house, with the front being the street side.</p></div>
    <div class="lockable ${UI.setupUnlocked?'':'locked'}" style="display:flex;flex-direction:column;gap:18px">${UI.setupUnlocked?'':'<div class="lock-note">Measurements are locked so nothing changes by accident. Press <b>Edit measurements</b> to change them.</div>'}
-   <section><span class="step">STEP 1</span><h2>The house</h2>
+   <details class="sustep" data-fold="su-1" ${foldOpen('su-1',false)}><summary><span class="step">STEP 1</span><h2>The house</h2></summary><section>
      <div class="grid2"><label class="f" for="suName">House name<input id="suName" value="${esc(m.name||'')}"></label><span></span>
      <label class="f" for="suW">Frontage width (m)<input id="suW" type="number" step="0.01" min="0" value="${m.width||''}" placeholder="e.g. 6.10"></label>
      <label class="f" for="suD">Depth front to back (m)<input id="suD" type="number" step="0.01" min="0" value="${m.depth||''}" placeholder="e.g. 14.30"></label></div>
@@ -2244,8 +2245,8 @@ function renderSetup(){
      <label class="f" for="suWI">Inner wall thickness (m)<input id="suWI" type="number" step="0.01" min="0.05" value="${m.wallInt||''}" placeholder="${wallDefaults().int}"></label></div>
      <p class="muted" style="margin:0;font-size:12px">Room sizes are inside (clear) measurements; walls are drawn outside them. A wall shared by two rooms uses the inner thickness, or the real gap if you left one between the rooms. You can change any single wall in Step 3.</p>
      <div class="grid3">${LEVELS.map((l,i)=>`<label class="f" for="suH${i}">${l} ceiling (m)<input id="suH${i}" data-height="${i}" type="number" step="0.01" min="1" value="${hs[i]||''}"></label>`).join('')}</div>
-   </section>
-   <section><span class="step">STEP 2</span><h2>Rooms</h2>
+   </section></details>
+   <details class="sustep" data-fold="su-2" ${foldOpen('su-2',false)}><summary><span class="step">STEP 2</span><h2>Rooms</h2></summary><section>
      <div class="seg">${LEVELS.map((l,i)=>`<button type="button" data-slevel="${i}" aria-pressed="${lv===i}">${l} (${roomList().filter(r=>r.level===i).length})</button>`).join('')}</div>
      <div class="tbl-wrap"><table class="rtbl"><thead><tr><th>Room</th><th>From left</th><th>From front</th><th>Width</th><th>Depth</th><th title="Outdoor">Out</th><th></th></tr></thead><tbody>
      ${rs.map(r=>`<tr class="${UI.setupSel===r.id?'sel':''}"><td><input class="inp" type="text" data-rf="name" data-rid="${r.id}" value="${esc(r.name)}" aria-label="Room name"></td>
@@ -2256,8 +2257,8 @@ function renderSetup(){
      ${rs.length?'':'<div class="empty">No rooms on this level yet.</div>'}
      <div><button class="btn" type="button" id="suAddRoom">+ Add room on ${LEVELS[lv].toLowerCase()}</button></div>
      ${warns.length?`<ul class="warn-list">${warns.map(w=>`<li>${esc(w)}</li>`).join('')}</ul>`:rs.length?'<div class="okline">No overlaps found on this level.</div>':''}
-   </section>
-   <section><span class="step">STEP 3</span><h2>Shape, walls, doors & windows${sel?' · '+esc(sel.name):''}</h2>
+   </section></details>
+   <details class="sustep" data-fold="su-3" ${foldOpen('su-3',!!sel)}><summary><span class="step">STEP 3</span><h2>Shape, walls, doors & windows${sel?' · '+esc(sel.name):''}</h2></summary><section>
      ${sel?shapeEditorHTML(sel):''}
      ${sel?`<h3 class="sub3">Doors & windows</h3><p class="muted" style="margin:0;font-size:12.5px">Offset is measured along the wall: from the left end for front and back walls, from the front end for left and right walls, and from the wall's first corner for extra walls.</p>
      <table class="rtbl"><thead><tr><th>Wall</th><th>Type</th><th>Offset</th><th>Width</th><th>Height</th><th>Door</th><th></th></tr></thead><tbody>
@@ -2274,9 +2275,9 @@ function renderSetup(){
        <td><button class="btn small ghost" type="button" data-odel="${i}" aria-label="Remove">✕</button></td></tr>`).join('')}</tbody></table>
      <div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn small" type="button" data-oadd="door">+ Door</button><button class="btn small" type="button" data-oadd="window">+ Window</button><button class="btn small" type="button" data-oadd="opening">+ Opening</button></div>`
      :'<p class="muted" style="margin:0;font-size:12.5px">Choose a room with its Openings button, or click it on the plan.</p>'}
-   </section>
+   </section></details>
    </div>
-   <section><span class="step">STEP 4 · OPTIONAL</span><h2>Import or export rooms as CSV</h2>
+   <details class="sustep" data-fold="su-4" ${foldOpen('su-4',false)}><summary><span class="step">STEP 4 · OPTIONAL</span><h2>Import or export rooms as CSV</h2></summary><section>
      <p class="muted" style="margin:0;font-size:12.5px">Handy if you'd rather measure into a spreadsheet. Columns: <span class="mono">level,name,from_left,from_front,width,depth,outdoor</span>. Level is G, F or R. Rooms are matched by level and name, so re-importing updates sizes and keeps their tasks.</p>
      <textarea class="csv" id="csvText" placeholder="level,name,from_left,from_front,width,depth,outdoor&#10;G,Living room,0,0,4.25,5.10,no">${esc(UI.csv.text)}</textarea>
      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
@@ -2286,15 +2287,15 @@ function renderSetup(){
        <label style="display:flex;gap:6px;align-items:center;font-size:12.5px"><input type="checkbox" id="csvPrune" ${UI.csv.prune?'checked':''}> Remove rooms not in the file</label>
        <button class="btn primary small" type="button" id="csvGo">Import</button></div>
      ${UI.csv.msg?`<div class="${UI.csv.err?'warn-list':'okline'}" style="padding:0">${esc(UI.csv.msg)}</div>`:''}
-   </section>
-   <section><span class="step">BACKUP</span><h2>Back up or restore all data</h2>
+   </section></details>
+   <details class="sustep" data-fold="su-5" ${foldOpen('su-5',false)}><summary><span class="step">BACKUP</span><h2>Back up or restore all data</h2></summary><section>
      <p class="muted" style="margin:0;font-size:12.5px">Saves every room, door and window, task, plan point, wall stage, quote and setting to one .json file. Keep it in your private house-hub-data repo. Uploaded photos and quote files stay online and are linked from the backup, not copied into it.</p>
      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">${CAP.downloads?'<button class="btn small" type="button" id="bkSave">Download backup (.json)</button>':'<span class="muted" style="font-size:12.5px">Backups download on the published page.</span>'}
        <button class="btn small" type="button" id="bkCopy">Copy backup to clipboard</button>
        <label class="btn small" for="bkFile">Restore from backup…</label><input id="bkFile" type="file" accept=".json,application/json" hidden></div>
      ${UI.restore?`<div class="export"><b style="font-size:13px">Restore ${esc(UI.restore.name)}</b><span style="font-size:12.5px">Backup from ${esc(UI.restore.when)}: ${UI.restore.counts}. This replaces everything currently in the hub.</span>
        <div style="display:flex;gap:6px"><button class="btn danger small" type="button" id="bkGo">${UI.restore.sure?'Click again to replace everything':'Replace with this backup'}</button><button class="btn small" type="button" id="bkCancel">Cancel</button></div></div>`:''}
-   </section>
+   </section></details>
    ${syncSetupHTML()}
    <section style="border-top:1px solid var(--line);padding-top:14px"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn primary" type="button" id="suDone">${m.setupDone?'Done, back to house':'Finish setup'}</button>${m.setupDone?'<span class="okline">Setup complete. Changes save as you make them.</span>':'<span class="muted" style="font-size:12.5px">Changes save as you make them.</span>'}</div></section>
   </div>
@@ -3385,13 +3386,13 @@ function ghConnectUI(){ if(document.querySelector('#ghConnect')) return; const o
     gh.token=tok; gh.repo=repo; try{ const r=await gh.api('?ref=main'); if(!r.ok) throw new Error(r.status); gh.setCfg({token:tok,repo}); ov.remove(); toast('Connected. Loading your house…'); await gh.pull(); setInterval(()=>{ if(document.visibilityState==='visible'&&!gh.pending&&!gh.saving) gh.pull(); },60000); }
     catch(err){ msg.textContent='That key could not open '+repo+'. Check it has Contents: Read and write on that repo.'; } }); }
 function syncSetupHTML(){
-  if(gh.on) return `<section><span class="step">SYNC</span><h2>GitHub sync</h2>
+  if(gh.on) return `<details class="sustep" data-fold="su-sync" ${foldOpen('su-sync',false)}><summary><span class="step">SYNC</span><h2>GitHub sync</h2></summary><section>
     <p class="muted" style="margin:0;font-size:12.5px">This copy saves to <b class="mono">${esc(gh.repo)}</b> (file sync/github.json) a few seconds after each change, and checks for changes from your other devices every minute. A scheduled task keeps it in step with the hub in Claude about once an hour; where the same item was changed in both, the newer change wins.</p>
     <div class="${gh.err?'warn-list':'okline'}" style="padding:0">${esc(gh.err||(gh.pending?'Saving…':gh.lastOk?'Last synced '+new Date(gh.lastOk).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}):'Not synced yet'))}</div>
     <div class="muted" style="font-size:11.5px;display:flex;gap:10px;align-items:center">App version ${APP_VERSION} <button class="btn small" type="button" id="updCheck">Check for updates</button></div>
-    <div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn small" type="button" id="ghNow">Sync now</button><button class="btn small danger" type="button" id="ghOff">Remove access key from this device</button></div></section>`;
-  return `<section><span class="step">SYNC</span><h2>GitHub copy of the hub</h2>
-    <p class="muted" style="margin:0;font-size:12.5px">A copy of this hub runs at <b class="mono">dudo199.github.io/house-hub</b> and saves to your private house-hub-data repo. A scheduled task syncs the two about once an hour; where the same item was changed in both, the newer change wins. AI features work only here in Claude.</p></section>`;
+    <div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn small" type="button" id="ghNow">Sync now</button><button class="btn small danger" type="button" id="ghOff">Remove access key from this device</button></div></section></details>`;
+  return `<details class="sustep" data-fold="su-sync" ${foldOpen('su-sync',false)}><summary><span class="step">SYNC</span><h2>GitHub copy of the hub</h2></summary><section>
+    <p class="muted" style="margin:0;font-size:12.5px">A copy of this hub runs at <b class="mono">dudo199.github.io/house-hub</b> and saves to your private house-hub-data repo. A scheduled task syncs the two about once an hour; where the same item was changed in both, the newer change wins. AI features work only here in Claude.</p></section></details>`;
 }
 
 
