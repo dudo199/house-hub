@@ -716,7 +716,7 @@ document.addEventListener('wheel',e=>{ if(e.ctrlKey&&!e.target.closest(ZOOM_OK))
 document.addEventListener('keydown',e=>{ if((e.ctrlKey||e.metaKey)&&['+','=','-','0'].includes(e.key)) e.preventDefault(); });
 document.addEventListener('touchmove',e=>{ if(e.touches&&e.touches.length>1&&!e.target.closest(ZOOM_OK)) e.preventDefault(); },{passive:false});
 /* ---------- Constants ---------- */
-const APP_VERSION='2026-12-08.59';
+const APP_VERSION='2026-12-08.60';
 const SECTORS=[
   {key:'walls',label:'Plastering & wall works',color:'#a47a45'},
   {key:'electrical',label:'Electrical',color:'#d29500'},
@@ -814,6 +814,7 @@ const CATS=[
 const CAT=Object.fromEntries(CATS.map(c=>[c.key,c]));
 const ISTAT=[{key:'idea',label:'Idea'},{key:'quoted',label:'Quoted'},{key:'ordered',label:'Ordered'},{key:'paid',label:'Paid'},{key:'delivered',label:'Delivered'}];
 const IST=Object.fromEntries(ISTAT.map(s=>[s.key,s]));
+const fanSel=(o,i)=>`<select class="inp" data-of="fan" data-oi="${i}" aria-label="Window above"><option value="" ${!o.fan?'selected':''}>No window above</option><option value="1" ${o.fan?'selected':''}>Window above (fanlight)</option></select>${o.fan?`<input class="inp" type="number" step="0.05" min="0.2" data-of="fanH" data-oi="${i}" value="${o.fanH??''}" placeholder="fanlight height 0.60 m" aria-label="Fanlight height (m)" style="margin-top:4px">`:''}`;
 const OPEN_TYPES=[{key:'door',label:'Door'},{key:'window',label:'Window'},{key:'opening',label:'Opening / arch'}];
 const eur=n=>n==null||isNaN(n)?'—':new Intl.NumberFormat('en-MT',{style:'currency',currency:'EUR',maximumFractionDigits:n%1?2:0}).format(n);
 const SCALE=34; // px per metre in the 3D model
@@ -1035,6 +1036,8 @@ function stairSteps(r,H){ if(isWell(r)) return []; H=H+.25; /* = SLAB: stairs cl
     for(let j=0;j<turn;j++){ const th=(j+.5)/turn*Math.PI/2; const dir=[d[0]*Math.cos(th)+nn[0]*Math.sin(th),d[1]*Math.cos(th)+nn[1]*Math.sin(th)]; const out=[-(nn[0]*Math.cos(th)-d[0]*Math.sin(th)),-(nn[1]*Math.cos(th)-d[1]*Math.sin(th))];
       const rm=W/2+.06; steps.push({x:cx+out[0]*rm,y:cy+out[1]*rm,w:W,t:(Math.PI/2*(W*.6))/turn+.05,ang:Math.atan2(dir[1],dir[0]),z1:rise*(str+j+1),px:-out[0],py:-out[1]}); } }
   return steps; }
+// ceiling height in a room: a lower and/or sloped ceiling (front -> back), else the floor height
+function ceilAt(r,x,y){ const H=+(S.meta.heights||[])[r.level]||2.7; if(!(+r.ceil0>0)&&!(+r.ceil1>0)) return H; const h0=+r.ceil0>0?+r.ceil0:H, h1=+r.ceil1>0?+r.ceil1:h0; const t=r.d?Math.max(0,Math.min(1,(y-r.y)/r.d)):0; return Math.min(H,h0+(h1-h0)*t); }
 function stepAt(steps,x,y){ let z=0; for(const s of steps){ const dx=x-s.x, dy=y-s.y; const c=Math.cos(s.ang), sn=Math.sin(s.ang); const u=dx*c+dy*sn, v=-dx*sn+dy*c; if(Math.abs(u)<=s.t/2+.02&&Math.abs(v)<=s.w/2) z=Math.max(z,s.z1); } return z; }
 function floorKind(r){ if(r.finish&&r.finish.floor&&r.finish.floor!=='auto') return r.finish.floor; const n=(r.name||'').toLowerCase(); if(r.outdoor||/yard|terrace|roof|balcon|garden|court/.test(n)) return 'stone'; if(/bath|toilet|wc|shower|wash|laundry|utility/.test(n)) return 'tileL'; if(/kitchen/.test(n)) return 'tileW'; if(/stair|hall|corridor|landing|entrance/.test(n)) return 'stone'; return 'wood'; }
 function floorTex(kind){ const c=document.createElement('canvas'); c.width=c.height=256; const g=c.getContext('2d');
@@ -1249,11 +1252,15 @@ function buildWalk(){
   const rs=roomList().filter(r=>r.level===lv); const b=houseBounds(lv); const cx=(b.x0+b.x1)/2, cz=(b.y0+b.y1)/2, span=Math.max(b.x1-b.x0,b.y1-b.y0);
   const ground=new THREE.Mesh(new THREE.PlaneGeometry(400,400),mat({color:'#c9d1c0',roughness:1})); ground.rotation.x=-Math.PI/2; ground.position.y=-.07; ground.receiveShadow=true; scene.add(ground);
   const floors=[]; const wood=woodTex(T.wood);
+  const sheetMat=mat({map:texFrom((g,Z)=>{ for(let x=0;x<Z;x++){ const v=Math.round(222+22*Math.sin(x/Z*Math.PI*16)); g.fillStyle=`rgb(${v},${v},${v+3})`; g.fillRect(x,0,1,Z); } },128),roughness:.45,metalness:.35,side:THREE.DoubleSide}), beamMat=mat({color:'#9aa0a6',roughness:.5,metalness:.4});
   for(const r of rs){ const P=roomPoly(r); const sh=new THREE.Shape(P.map(p=>new THREE.Vector2(p[0],p[1]))); const k=floorKind(r); const tex=k==='wood'?wood:floorTex(k);
     const geo=new THREE.ExtrudeGeometry(sh,{depth:.06,bevelEnabled:false}); geo.rotateX(Math.PI/2);
     const uv=geo.attributes.uv, pos=geo.attributes.position; for(let i=0;i<uv.count;i++) uv.setXY(i,pos.getX(i)/TEXM[k],pos.getZ(i)/TEXM[k]);
     if(!isWell(r)){ const m=new THREE.Mesh(geo,mat({map:tex,roughness:k==='wood'?.55:.35})); m.receiveShadow=true; m.userData.room=r.id; scene.add(m); floors.push(m); }
-    if(walk&&!r.outdoor&&!wellAbove(r)){ const cg=new THREE.ShapeGeometry(sh); cg.rotateX(Math.PI/2); cg.translate(0,H,0); const cm=new THREE.Mesh(cg,ceil); scene.add(cm); } }
+    if(walk&&!r.outdoor&&!wellAbove(r)){ const cg=new THREE.ShapeGeometry(sh); cg.rotateX(Math.PI/2); cg.translate(0,H,0); const cp=cg.attributes.position; for(let i=0;i<cp.count;i++) cp.setY(i,ceilAt(r,cp.getX(i),cp.getZ(i)));
+      if(r.ceilKind==='sheet'){ const cu=cg.attributes.uv; for(let i=0;i<cu.count;i++) cu.setXY(i,cp.getX(i)/.5,cp.getZ(i)/.5); }
+      cg.computeVertexNormals(); const cm=new THREE.Mesh(cg,r.ceilKind==='sheet'?sheetMat:ceil); scene.add(cm);
+      if(r.ceilKind==='sheet'){ const P2=roomPoly(r), xs=P2.map(p=>p[0]); const x0=Math.min(...xs), x1=Math.max(...xs); for(let yy=r.y+.45; yy<r.y+r.d-.15; yy+=.6){ const bm=new THREE.Mesh(new THREE.BoxGeometry(x1-x0,.05,.05),beamMat); bm.position.set((x0+x1)/2,ceilAt(r,(x0+x1)/2,yy)-.03,yy); bm.rotation.x=Math.atan2(((+r.ceil1||H)-(+r.ceil0||H)),r.d||1); scene.add(bm); } } } }
   // openings
   const ops=[]; for(const r of rs) for(const op of (r.openings||[])){ const q=openingGeom(r,op); if(q){ const tw=(wallBands(lv).find(x=>x.room.id===r.id&&x.e.k===op.wall)||{e:{}}).e; ops.push({...q,type:op.type,room:r.id,wood:!!tw.timber,glazed:op.style?op.style==='glazed':!!tw.timber,h:q.h||(tw.timber?tw.h-.04:null)}); } }
   // feature wall: per living/bedroom, the longest wall without openings (or the one behind a TV)
@@ -1270,11 +1277,17 @@ function buildWalk(){
         const base=new THREE.Mesh(new THREE.BoxGeometry(Lg,.06,Math.max(.06,e.t*.6)),mat({color:'#e6dcc6'})); base.position.set(A[0]+e.d[0]*mid,.09,A[1]+e.d[1]*mid); base.rotation.y=ang; scene.add(base); } } continue; }
     if(e.w<=.005&&!e.timber) continue; if(e.timber&&e.nb&&r.id>e.nb) continue; const WHe=e.timber?Math.min(e.h,WH):WH; const wf=(r.finish&&r.finish.wall)||'auto'; const base=wf==='limestone'?limestone:plaster; const inner=wf==='auto'&&featureKey[r.id]===e.k?feature:base; const mats=e.timber?[doorWoodW,doorWoodW,doorWoodW]:[inner,e.inner?base:stone,e.inner?base:stone];
     const cuts=[]; for(const o of ops){ const dist=p=>Math.abs((p[0]-e.a[0])*e.n[0]+(p[1]-e.a[1])*e.n[1]); if(dist(o.p0)>e.t+.06||dist(o.p1)>e.t+.06) continue;
-      const s=p=>(p[0]-e.a[0])*e.d[0]+(p[1]-e.a[1])*e.d[1]; let s0=Math.min(s(o.p0),s(o.p1)), s1=Math.max(s(o.p0),s(o.p1)); if(s1<0||s0>e.L) continue; cuts.push({s0:Math.max(0,s0),s1:Math.min(e.L,s1),type:o.type,dep:o.dep||0,h:o.h||null,sill:o.sill}); }
+      const s=p=>(p[0]-e.a[0])*e.d[0]+(p[1]-e.a[1])*e.d[1]; let s0=Math.min(s(o.p0),s(o.p1)), s1=Math.max(s(o.p0),s(o.p1)); if(s1<0||s0>e.L) continue; cuts.push({s0:Math.max(0,s0),s1:Math.min(e.L,s1),type:o.type,dep:o.dep||0,h:o.h||null,sill:o.sill,fan:o.fan,op:o}); }
     cuts.sort((x,y)=>x.s0-y.s0);
     const at=s=>{ const f=s/e.L; const i=[e.a[0]+e.d[0]*s,e.a[1]+e.d[1]*s]; if(s<=1e-4||s>=e.L-1e-4) return [i,[band[3][0]+(band[2][0]-band[3][0])*f,band[3][1]+(band[2][1]-band[3][1])*f]]; /* square reveals (a mitred outer edge used to squeeze openings) */ const ow=(band[3][0]-e.a[0])*-e.n[0]+(band[3][1]-e.a[1])*-e.n[1]; return [i,[i[0]-e.n[0]*ow,i[1]-e.n[1]*ow]]; };
     const piece=(s0,s1,z0,z1)=>{ if(s1-s0<.005||z1-z0<.005) return; const [i0,o0]=at(s0), [i1,o1]=at(s1); const m=new THREE.Mesh(prismGeo([i0,i1,o1,o0],z0,z1),mats); m.castShadow=true; m.receiveShadow=true; scene.add(m); };
-    let s=0; for(const c of cuts){ piece(s,c.s0,0,WHe); const sill=c.type==='window'?(c.sill!=null?c.sill:.9):0, head=e.timber?WHe:Math.min(c.h?(c.type==='window'?sill+c.h:c.h+.06):2.1,H-.05); if(WHe>head) piece(c.s0,c.s1,head,WHe); if(sill>0) piece(c.s0,c.s1,0,Math.min(sill,WHe));
+    let s=0; for(const c of cuts){ piece(s,c.s0,0,WHe); const sill=c.type==='window'?(c.sill!=null?c.sill:.9):0, head=e.timber?WHe:Math.min(c.h?(c.type==='window'?sill+c.h:c.h+.06):2.1,H-.05); if(WHe>head){ if(c.fan&&!e.timber){ const ft=Math.min(WHe-.02,head+c.fan); piece(c.s0,c.s1,ft,WHe);
+          if(!c.op._fan){ c.op._fan=1; const [i0,o0]=at(c.s0),[i1,o1]=at(c.s1); const m0=[(i0[0]+o0[0])/2,(i0[1]+o0[1])/2], m1=[(i1[0]+o1[0])/2,(i1[1]+o1[1])/2]; const fw=mat({color:'#ece3cf',roughness:.6});
+            scene.add(new THREE.Mesh(prismGeo([m0,m1,[m1[0]-e.n[0]*.02,m1[1]-e.n[1]*.02],[m0[0]-e.n[0]*.02,m0[1]-e.n[1]*.02]],head,ft),glassW));
+            const bar=(a,b,z0,z1)=>scene.add(new THREE.Mesh(prismGeo([[a[0]+e.n[0]*.04,a[1]+e.n[1]*.04],[b[0]+e.n[0]*.04,b[1]+e.n[1]*.04],[b[0]-e.n[0]*.06,b[1]-e.n[1]*.06],[a[0]-e.n[0]*.06,a[1]-e.n[1]*.06]],z0,z1),fw));
+            bar(m0,m1,head,head+.07); bar(m0,m1,ft-.05,ft); const L=Math.hypot(m1[0]-m0[0],m1[1]-m0[1]); const mid=[(m0[0]+m1[0])/2,(m0[1]+m1[1])/2]; const hw=.025/L; bar([mid[0]-(m1[0]-m0[0])*hw,mid[1]-(m1[1]-m0[1])*hw],[mid[0]+(m1[0]-m0[0])*hw,mid[1]+(m1[1]-m0[1])*hw],head,ft);
+            bar(m0,[m0[0]+(m1[0]-m0[0])*.05/L,m0[1]+(m1[1]-m0[1])*.05/L],head,ft); bar([m1[0]-(m1[0]-m0[0])*.05/L,m1[1]-(m1[1]-m0[1])*.05/L],m1,head,ft); } }
+        else piece(c.s0,c.s1,head,WHe); } if(sill>0) piece(c.s0,c.s1,0,Math.min(sill,WHe));
       if(c.type!=='window'&&!r.outdoor){ const [i0,o0]=at(c.s0),[i1,o1]=at(c.s1); const fl=new THREE.Mesh(prismGeo([i0,i1,o1,o0],0,.06),revealFloor); fl.receiveShadow=true; scene.add(fl); }
       if(c.type==='window'&&!e.inner&&WH>sill){ const [i0,o0]=at(c.s0),[i1,o1]=at(c.s1); const fd=c.dep?Math.min(c.dep,e.w-.03):null; const m0=fd!=null?[i0[0]-e.n[0]*fd,i0[1]-e.n[1]*fd]:[(i0[0]+o0[0])/2,(i0[1]+o0[1])/2], m1=fd!=null?[i1[0]-e.n[0]*fd,i1[1]-e.n[1]*fd]:[(i1[0]+o1[0])/2,(i1[1]+o1[1])/2]; scene.add(new THREE.Mesh(prismGeo([m0,m1,[m1[0]-e.n[0]*.02,m1[1]-e.n[1]*.02],[m0[0]-e.n[0]*.02,m0[1]-e.n[1]*.02]],sill,Math.min(head,WH)),glassW));
         // frame bars
@@ -1331,10 +1344,11 @@ function buildWalk(){
   const sun=new THREE.DirectionalLight(lin('#fff0d4'),walk?.9:1.15); sun.position.set(cx-span*.6,H+span*1.1,cz-span*.9); sun.target.position.set(cx,0,cz); sun.castShadow=true; sun.shadow.mapSize.set(1536,1536);
   const sc=sun.shadow.camera; sc.left=-span; sc.right=span; sc.top=span; sc.bottom=-span; sc.near=.5; sc.far=span*4+H; sun.shadow.bias=-.0006; scene.add(sun,sun.target);
   if(walk){ const lights=pointList().filter(p=>p.type==='light'&&S.rooms[p.roomId]?.level===lv).map(p=>({x:p.x,y:p.y,room:p.roomId}));
+    const LH=l=>{ const r=S.rooms[l.room]; return r?ceilAt(r,l.x,l.y):H; };
     for(const r of rs){ if(!r.outdoor&&!lights.some(l=>l.room===r.id)){ const c=polyCentroid(roomPoly(r)); lights.push({x:c[0],y:c[1],room:r.id}); } }
     const fix=mat({color:T.metal,roughness:.5}), glow=new THREE.MeshStandardMaterial({color:lin('#ffffff'),emissive:lin('#fff3d6'),emissiveIntensity:1.4});
-    lights.slice(0,14).forEach((l,i)=>{ const d=new THREE.Mesh(new THREE.CylinderGeometry(.17,.17,.09,24),fix); d.position.set(l.x,H-.045,l.y); scene.add(d); const g=new THREE.Mesh(new THREE.CircleGeometry(.15,24),glow); g.rotation.x=Math.PI/2; g.position.set(l.x,H-.092,l.y); scene.add(g);
-      const pl=new THREE.PointLight(lin('#ffdfb4'),.9,8,2); pl.position.set(l.x,H-.35,l.y); scene.add(pl); }); }
+    lights.slice(0,14).forEach((l,i)=>{ const d=new THREE.Mesh(new THREE.CylinderGeometry(.17,.17,.09,24),fix); d.position.set(l.x,LH(l)-.045,l.y); scene.add(d); const g=new THREE.Mesh(new THREE.CircleGeometry(.15,24),glow); g.rotation.x=Math.PI/2; g.position.set(l.x,LH(l)-.092,l.y); scene.add(g);
+      const pl=new THREE.PointLight(lin('#ffdfb4'),.9,8,2); pl.position.set(l.x,LH(l)-.35,l.y); scene.add(pl); }); }
   // switches and sockets on the wall faces
   if(walk&&UI.walkPts!==false){ scene.updateMatrixWorld(true); const rc=new THREE.Raycaster(); const solid=scene.children.filter(o=>o.isMesh||o.isGroup);
     const plateM=mat({color:'#f7f6f2',roughness:.35}), darkM=mat({color:'#3a3a3a',roughness:.6}), rockM=mat({color:'#dcd9d0',roughness:.3});
@@ -2017,7 +2031,7 @@ function openingGeom(r,o){
     const arc=[]; for(let i=0;i<=12;i++){ const a=a1+da*i/12; arc.push([hinge[0]+Math.cos(a)*lw,hinge[1]+Math.sin(a)*lw]); } return {hinge,leaf,arc,w:lw}; };
   const P0=sh(p0), P1=sh(p1), M=[(P0[0]+P1[0])/2,(P0[1]+P1[1])/2];
   const leaves=+o.leaves===2?[mk(P0,M,w/2),mk(P1,M,w/2)]:[o.hinge==='end'?mk(P1,P0,w):mk(P0,P1,w)];
-  return {p0,p1,hinge:leaves[0].hinge,leaf:leaves[0].leaf,arc:leaves[0].arc,leaves,n:s.n,d:s.d,w,h:+o.height||null,sill:o.sill!==''&&o.sill!=null&&!isNaN(+o.sill)?+o.sill:null,dep:o.type==='door'?dep:(o.pos?dep:0)};
+  return {p0,p1,hinge:leaves[0].hinge,leaf:leaves[0].leaf,arc:leaves[0].arc,leaves,n:s.n,d:s.d,w,h:+o.height||null,fan:o.fan&&o.type!=='window'?(+o.fanH>0?+o.fanH:.6):0,sill:o.sill!==''&&o.sill!=null&&!isNaN(+o.sill)?+o.sill:null,dep:o.type==='door'?dep:(o.pos?dep:0)};
 }
 /* ---------- Room shapes & wall thickness ---------- */
 const EDGE_KEYS=['front','right','back','left'];
@@ -2227,7 +2241,7 @@ function renderSetup(){
          ${+o.leaves===2?'':`<select class="inp" data-of="hinge" data-oi="${i}" aria-label="Hinge side"><option value="start" ${o.hinge!=='end'?'selected':''}>Hinge at start</option><option value="end" ${o.hinge==='end'?'selected':''}>Hinge at end</option></select>`}
          <select class="inp" data-of="style" data-oi="${i}" aria-label="Door style"><option value="" ${!o.style?'selected':''}>Style: automatic</option><option value="solid" ${o.style==='solid'?'selected':''}>Solid door</option><option value="glazed" ${o.style==='glazed'?'selected':''}>Glass panels (old Maltese style)</option></select>
          <select class="inp" data-of="pos" data-oi="${i}" aria-label="Where it sits in the wall"><option value="" ${!o.pos?'selected':''}>In the wall: automatic</option><option value="inner" ${o.pos==='inner'?'selected':''}>Inside face of the wall</option><option value="middle" ${o.pos==='middle'?'selected':''}>Middle of the wall</option><option value="outer" ${o.pos==='outer'?'selected':''}>Outside face (recess inside)</option></select>
-         <select class="inp" data-of="swing" data-oi="${i}" aria-label="Opens which way"><option value="in" ${o.swing!=='out'?'selected':''}>Opens into ${esc(sel.name)}</option><option value="out" ${o.swing==='out'?'selected':''}>Opens away from ${esc(sel.name)}</option></select></div>`:o.type==='window'?`<select class="inp" data-of="pos" data-oi="${i}" aria-label="Where it sits in the wall"><option value="" ${!o.pos?'selected':''}>In the wall: middle</option><option value="inner" ${o.pos==='inner'?'selected':''}>Inside face of the wall</option><option value="outer" ${o.pos==='outer'?'selected':''}>Outside face (recess inside)</option></select>`:''}</td>
+         <select class="inp" data-of="swing" data-oi="${i}" aria-label="Opens which way"><option value="in" ${o.swing!=='out'?'selected':''}>Opens into ${esc(sel.name)}</option><option value="out" ${o.swing==='out'?'selected':''}>Opens away from ${esc(sel.name)}</option></select>${fanSel(o,i)}</div>`:o.type==='opening'?fanSel(o,i):o.type==='window'?`<select class="inp" data-of="pos" data-oi="${i}" aria-label="Where it sits in the wall"><option value="" ${!o.pos?'selected':''}>In the wall: middle</option><option value="inner" ${o.pos==='inner'?'selected':''}>Inside face of the wall</option><option value="outer" ${o.pos==='outer'?'selected':''}>Outside face (recess inside)</option></select>`:''}</td>
        <td><button class="btn small ghost" type="button" data-odel="${i}" aria-label="Remove">✕</button></td></tr>`).join('')}</tbody></table>
      <div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn small" type="button" data-oadd="door">+ Door</button><button class="btn small" type="button" data-oadd="window">+ Window</button><button class="btn small" type="button" data-oadd="opening">+ Opening</button></div>`
      :'<p class="muted" style="margin:0;font-size:12.5px">Choose a room with its Openings button, or click it on the plan.</p>'}
@@ -2294,6 +2308,7 @@ function shapeEditorHTML(r){ const P=roomPoly(r); const lv=r.level; const B=wall
    <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><select class="inp" id="mergeWith" style="max-width:220px" aria-label="Room to merge with">${roomList().filter(o=>o.level===r.level&&o.id!==r.id).map(o=>`<option value="${o.id}" ${(UI.mergePick||{}).with===o.id?'selected':''}>${esc(o.name)}</option>`).join('')}</select>
      <input class="inp" id="mergeName" style="max-width:220px" value="${esc((UI.mergePick||{}).name||'')}" placeholder="Name, e.g. Hall & staircase" aria-label="Name of the merged room">
      <button class="btn small" type="button" id="mergeGo">${UI.mergeSure===r.id?'Tap again to merge':'Merge'}</button></div>
+   <h3 class="sub3">Ceiling</h3><div class="grid3" style="max-width:640px"><label class="f">Height at the front (m)<input data-ceil="ceil0" type="number" step="0.05" min="1.8" value="${r.ceil0??''}" placeholder="${(+(S.meta.heights||[])[r.level]||2.7).toFixed(2)} (floor height)"></label><label class="f">Height at the back (m)<input data-ceil="ceil1" type="number" step="0.05" min="1.8" value="${r.ceil1??''}" placeholder="same as front"></label><label class="f">Ceiling type<select data-ceil="ceilKind"><option value="" ${!r.ceilKind?'selected':''}>Plaster / concrete</option><option value="sheet" ${r.ceilKind==='sheet'?'selected':''}>Roof sheets on steel beams</option></select></label></div><p class="muted" style="margin:2px 0 0;font-size:12.5px">For a lower or sloped roof. Front is the street side.</p>
    <h3 class="sub3">Storage on top</h3><label class="f" style="max-width:320px">Wooden ceiling with storage above, at height (m)<input data-deck="1" type="number" step="0.05" min="1.8" value="${r.deck||''}" placeholder="none (normal ceiling)"></label>
    <h3 class="sub3">Stairs</h3>${(()=>{ const sc=r.stairs||{}; const type=sc.type||(isStairRoom(r)?'curved':'none'); return `<div class="grid2"><label class="f">Staircase in this room<select data-stf="type"><option value="none" ${type==='none'?'selected':''}>None</option><option value="straight" ${type==='straight'?'selected':''}>Straight flight</option><option value="curved" ${type==='curved'?'selected':''}>Curved (turns at the top)</option><option value="l" ${type==='l'?'selected':''}>L-shape (one turn)</option><option value="u" ${type==='u'?'selected':''}>U-shape (two turns)</option><option value="spiral" ${type==='spiral'?'selected':''}>Spiral (round a pole)</option><option value="well" ${type==='well'?'selected':''}>Open stairwell (stairs from the floor below)</option></select></label>
    ${type==='spiral'?`<label class="f">First step towards the<select data-stf="start">${[['R','Right'],['B','Back'],['L','Left'],['F','Front'],['FR','Front-right'],['FL','Front-left'],['BR','Back-right'],['BL','Back-left']].map(([k,l])=>`<option value="${k}" ${(sc.start||'FR')===k?'selected':''}>${l}</option>`).join('')}</select></label><label class="f">Winds<select data-stf="dir"><option value="-1" ${(+(sc.dir??-1))===-1?'selected':''}>Anticlockwise going up</option><option value="1" ${(+sc.dir)===1?'selected':''}>Clockwise going up</option></select></label><label class="f">Turns from bottom to top<input data-stf="turns" type="number" step="0.25" min="0.25" value="${sc.turns||''}" placeholder="auto"></label><label class="f">Diameter (m)<input data-stf="width" type="number" step="0.05" min="0.9" value="${sc.width||''}" placeholder="${Math.min(r.w,r.d).toFixed(2)}"></label>`:''}
@@ -2698,6 +2713,7 @@ function handleExtraChange(t){
   if(t.id==='suWI'){ saveMeta({wallInt:Math.max(0,Number(t.value)||0)}); return true; }
   if(t.dataset.cx!=null||t.dataset.cy!=null){ const r=S.rooms[UI.setupSel]; if(!r) return true; const P=roomPoly(r); const i=+(t.dataset.cx??t.dataset.cy); const v=Number(t.value); if(isNaN(v)) return true; P[i][t.dataset.cx!=null?0:1]=v; setRoomPoly(r.id,P); return true; }
   if(t.dataset.wh){ const r=clone(S.rooms[UI.setupSel]); r.wh={...(r.wh||{})}; if(t.value==='') delete r.wh[t.dataset.wh]; else r.wh[t.dataset.wh]=Number(t.value); saveRoom(UI.setupSel,r); return true; }
+  if(t.dataset.ceil){ const r=clone(S.rooms[UI.setupSel]); const k=t.dataset.ceil; if(t.value==='') delete r[k]; else r[k]=k==='ceilKind'?t.value:Number(t.value); saveRoom(UI.setupSel,r); return true; }
   if(t.dataset.deck!=null&&t.matches('[data-deck]')){ const r=clone(S.rooms[UI.setupSel]); if(t.value==='') delete r.deck; else r.deck=Number(t.value); saveRoom(UI.setupSel,r); return true; }
   if(t.dataset.wkind){ const r=clone(S.rooms[UI.setupSel]); r.wtype={...(r.wtype||{})}; if(t.value==='wall') delete r.wtype[t.dataset.wkind]; else r.wtype[t.dataset.wkind]=t.value; saveRoom(UI.setupSel,r);
     if(t.dataset.wnb&&S.rooms[t.dataset.wnb]){ const o=clone(S.rooms[t.dataset.wnb]); o.wtype={...(o.wtype||{})}; if(t.value==='wall') delete o.wtype[t.dataset.wnbk]; else o.wtype[t.dataset.wnbk]=t.value; saveRoom(o.id,o); } return true; }
@@ -2706,7 +2722,7 @@ function handleExtraChange(t){
   if(t.id==='suD'){ saveMeta({depth:Math.max(0,Number(t.value)||0)}); return true; }
   if(t.dataset.height!=null){ const h=[...(S.meta.heights||[2.9,2.9,2.4])]; h[Number(t.dataset.height)]=Math.max(1,Number(t.value)||2.7); saveMeta({heights:h}); return true; }
   if(t.dataset.rf){ const id=t.dataset.rid, f=t.dataset.rf; if(!S.rooms[id]) return true; let v=f==='outdoor'?t.checked:f==='name'?(t.value.trim()||'Room'):Number(t.value); if(f==='w'||f==='d') v=Math.max(.3,v||.3); if((f==='x'||f==='y')&&isNaN(v)) v=0; moveRoom(id,{[f]:v}); return true; }
-  if(t.dataset.of){ const r=clone(S.rooms[UI.setupSel]); const o=r.openings[Number(t.dataset.oi)]; const f=t.dataset.of; o[f]=(f==='height'||f==='sill')?(t.value===''?'':Math.max(0,Number(t.value)||0)):(f==='offset'||f==='width')?Math.max(0,Number(t.value)||0):f==='leaves'?Number(t.value):t.value; saveRoom(UI.setupSel,r); return true; }
+  if(t.dataset.of){ const r=clone(S.rooms[UI.setupSel]); const o=r.openings[Number(t.dataset.oi)]; const f=t.dataset.of; o[f]=(f==='height'||f==='sill'||f==='fanH')?(t.value===''?'':Math.max(0,Number(t.value)||0)):(f==='offset'||f==='width')?Math.max(0,Number(t.value)||0):f==='leaves'?Number(t.value):t.value; saveRoom(UI.setupSel,r); return true; }
   if(t.id==='bkFile'){ const f=t.files[0]; if(!f) return true; f.text().then(txt=>{ let d; try{ d=JSON.parse(txt); }catch(_){ toast('That file is not valid JSON.'); return; }
       if(!d||d.app!=='house-hub'||typeof d.rooms!=='object'){ toast('That file is not a House hub backup.'); return; }
       const n=k=>Object.keys(d[k]||{}).length; UI.restore={name:f.name,data:d,when:d.exported?new Date(d.exported).toLocaleString('en-GB'):'unknown date',counts:`${n('rooms')} rooms, ${n('tasks')} tasks, ${n('points')} points, ${n('items')} items`,sure:false}; renderSetup(); }); t.value=''; return true; }
