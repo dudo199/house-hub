@@ -716,7 +716,7 @@ document.addEventListener('wheel',e=>{ if(e.ctrlKey&&!e.target.closest(ZOOM_OK))
 document.addEventListener('keydown',e=>{ if((e.ctrlKey||e.metaKey)&&['+','=','-','0'].includes(e.key)) e.preventDefault(); });
 document.addEventListener('touchmove',e=>{ if(e.touches&&e.touches.length>1&&!e.target.closest(ZOOM_OK)) e.preventDefault(); },{passive:false});
 /* ---------- Constants ---------- */
-const APP_VERSION='2026-12-08.65';
+const APP_VERSION='2026-12-08.66';
 const SECTORS=[
   {key:'walls',label:'Plastering & wall works',color:'#a47a45'},
   {key:'electrical',label:'Electrical',color:'#d29500'},
@@ -2057,6 +2057,21 @@ function polyCentroid(P){ const A=polyArea(P); if(Math.abs(A)<1e-6) return [P.re
 function inPoly(x,y,P){ let c=false; for(let i=0,j=P.length-1;i<P.length;j=i++){ const [xi,yi]=P[i],[xj,yj]=P[j]; if(((yi>y)!==(yj>y))&&(x<(xj-xi)*(y-yi)/((yj-yi)||1e-12)+xi)) c=!c; } return c; }
 const polyBox=P=>{ const xs=P.map(p=>p[0]), ys=P.map(p=>p[1]); const x=Math.min(...xs), y=Math.min(...ys); return {x:+x.toFixed(3),y:+y.toFixed(3),w:+(Math.max(...xs)-x).toFixed(3),d:+(Math.max(...ys)-y).toFixed(3)}; };
 const roomArea=r=>Math.abs(polyArea(roomPoly(r)));
+// tappable distances along each wall of the selected room: corner -> opening -> opening -> corner
+function gapList(r){ const out=[]; const ks=[...new Set((r.openings||[]).map(o=>o.wall))]; for(const k of ks){ const sg=wallSeg(r,k); if(!sg||sg.L<=0) continue;
+    const os=(r.openings||[]).map((o,i)=>({o,i})).filter(x=>x.o.wall===k).map(x=>{ const off=Math.max(0,Math.min(sg.L-.1,+x.o.offset||0)); const w=Math.max(.1,Math.min(sg.L-off,+x.o.width||.8)); return {...x,off,w}; }).sort((a,b)=>a.off-b.off);
+    let s0=0; os.forEach((x,j)=>{ out.push({k,sg,s0,s1:x.off,next:x.i,prev:j?os[j-1].i:null}); s0=x.off+x.w; }); out.push({k,sg,s0,s1:sg.L,next:null,prev:os[os.length-1].i}); } return out; }
+function gapsG(r){ if(!r) return ''; return gapList(r).map((g,gi)=>{ const len=g.s1-g.s0; const m=(g.s0+g.s1)/2; const x=g.sg.p[0]+g.sg.d[0]*m+g.sg.n[0]*.32, y=g.sg.p[1]+g.sg.d[1]*m+g.sg.n[1]*.32; const a0=[g.sg.p[0]+g.sg.d[0]*g.s0+g.sg.n[0]*.18,g.sg.p[1]+g.sg.d[1]*g.s0+g.sg.n[1]*.18], a1=[g.sg.p[0]+g.sg.d[0]*g.s1+g.sg.n[0]*.18,g.sg.p[1]+g.sg.d[1]*g.s1+g.sg.n[1]*.18]; const txt=len.toFixed(2);
+    return `<g class="gapd" data-gap="${gi}" style="cursor:pointer"><line x1="${a0[0]}" y1="${a0[1]}" x2="${a1[0]}" y2="${a1[1]}" stroke="var(--accent)" stroke-width=".018" stroke-dasharray=".05 .04"/><rect x="${x-.22}" y="${y-.1}" width=".44" height=".2" rx=".06" fill="var(--accent)"/><text x="${x}" y="${y+.005}" font-family="JetBrains Mono, monospace" font-size=".13" font-weight="700" text-anchor="middle" dominant-baseline="middle" fill="var(--accent-ink,#fff)">${txt}</text><title>Tap to type this distance</title></g>`; }).join(''); }
+function openGapEdit(gi){ const r=S.rooms[UI.setupSel]; if(!r) return; const g=gapList(r)[gi]; if(!g) return; const nm=i=>{ const o=r.openings[i]; return (OPEN_TYPES.find(t=>t.key===o.type)||{label:'opening'}).label.toLowerCase(); };
+  const what=g.prev==null?`wall corner → ${nm(g.next)}`:g.next==null?`${nm(g.prev)} → wall corner`:`${nm(g.prev)} → ${nm(g.next)}`;
+  const ov=document.createElement('div'); ov.className='overlay'; ov.innerHTML=`<form class="modal" style="width:min(360px,100%)"><h2>Distance on the ${esc(edgeLabel(g.k).toLowerCase())} wall</h2><p class="muted" style="margin:0;font-size:13px">${esc(what)}</p>
+    <label class="f">Distance (m)<input id="gapV" type="number" step="0.01" min="0" value="${(g.s1-g.s0).toFixed(2)}" inputmode="decimal"></label>
+    <p class="muted" style="margin:0;font-size:12px">${g.next!=null?`Moves the ${esc(nm(g.next))}; everything else stays put.`:`Moves the ${esc(nm(g.prev))} so it ends this far from the corner.`}</p>
+    <div class="row-end"><span></span><span style="display:flex;gap:8px"><button class="btn" type="button" id="gapX">Cancel</button><button class="btn primary" type="submit">Set</button></span></div></form>`;
+  document.body.appendChild(ov); const inp=ov.querySelector('#gapV'); inp.focus(); inp.select();
+  const close=()=>ov.remove(); ov.addEventListener('click',e=>{ if(e.target===ov||e.target.id==='gapX') close(); }); ov.addEventListener('keydown',e=>{ if(e.key==='Escape') close(); });
+  ov.addEventListener('submit',e=>{ e.preventDefault(); const v=Math.max(0,+inp.value||0); const n=clone(r); if(g.next!=null) n.openings[g.next].offset=+(g.s0+v).toFixed(3); else { const o=n.openings[g.prev]; const w=Math.min(+o.width||.8,g.sg.L); o.offset=+Math.max(0,g.sg.L-v-w).toFixed(3); } close(); saveRoom(UI.setupSel,n); }); }
 function roomEdges(r){ const P=roomPoly(r); const sg=polyArea(P)>=0?1:-1;
   const K=roomKeys(r); return P.map((a,i)=>{ const b=P[(i+1)%P.length]; const L=Math.hypot(b[0]-a[0],b[1]-a[1])||1e-9; const d=[(b[0]-a[0])/L,(b[1]-a[1])/L]; return {i,k:K[i],a,b,d,n:[-d[1]*sg,d[0]*sg],L}; }); }
 // legacy direction: offsets on back and left walls run from the left / front end, as before
@@ -2282,7 +2297,7 @@ function renderSetup(){
    <section style="border-top:1px solid var(--line);padding-top:14px"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn primary" type="button" id="suDone">${m.setupDone?'Done, back to house':'Finish setup'}</button>${m.setupDone?'<span class="okline">Setup complete. Changes save as you make them.</span>':'<span class="muted" style="font-size:12.5px">Changes save as you make them.</span>'}</div></section>
   </div>
   <div class="preview"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><h2>${LEVELS[lv]} · live preview <button class="btn small" type="button" data-undo style="margin-left:6px">↶ Undo</button> <span style="display:inline-flex;gap:4px;margin-left:4px"><button class="btn small" type="button" id="suZin" aria-label="Zoom in">＋</button><button class="btn small" type="button" id="suZout" aria-label="Zoom out">−</button><button class="btn small ghost" type="button" id="suZ0">Fit</button></span></h2><span class="muted" style="font-size:12px">Dashed outline = house footprint · click a room to edit its doors and windows</span></div>
-   <svg id="setupSvg" viewBox="${vb.join(' ')}" role="img" aria-label="${LEVELS[lv]} preview" style="touch-action:none"><g id="suPlanG">${planG(lv,{fill:'plain',dims:true,click:'srm',sel:UI.setupSel})}</g>${sel&&UI.setupUnlocked?roomPoly(sel).map((p,i)=>`<g class="ptc" data-ax="${p[0]}" data-ay="${p[1]}"><circle data-scorner="${i}" cx="${p[0]}" cy="${p[1]}" r=".2" fill="var(--accent)" stroke="var(--panel)" stroke-width=".05" style="cursor:move"><title>Corner ${i+1}: drag to move</title></circle><text x="${p[0]}" y="${p[1]+.007}" font-size=".18" font-weight="700" text-anchor="middle" dominant-baseline="middle" fill="var(--accent-ink)" pointer-events="none">${i+1}</text></g>`).join(''):''}</svg>
+   <svg id="setupSvg" viewBox="${vb.join(' ')}" role="img" aria-label="${LEVELS[lv]} preview" style="touch-action:none"><g id="suPlanG">${planG(lv,{fill:'plain',dims:true,click:'srm',sel:UI.setupSel})}${sel?gapsG(sel):''}</g>${sel&&UI.setupUnlocked?roomPoly(sel).map((p,i)=>`<g class="ptc" data-ax="${p[0]}" data-ay="${p[1]}"><circle data-scorner="${i}" cx="${p[0]}" cy="${p[1]}" r=".2" fill="var(--accent)" stroke="var(--panel)" stroke-width=".05" style="cursor:move"><title>Corner ${i+1}: drag to move</title></circle><text x="${p[0]}" y="${p[1]+.007}" font-size=".18" font-weight="700" text-anchor="middle" dominant-baseline="middle" fill="var(--accent-ink)" pointer-events="none">${i+1}</text></g>`).join(''):''}</svg>
    <p class="muted" style="margin:0;font-size:12.5px">Pinch, scroll or double-tap to zoom; drag an empty spot (or use two fingers) to move around. When zoomed in, moves go in 1 cm steps and snapping gets finer. Drag a room to move it. Select it and drag its numbered corners to match the real shape; corners snap to other rooms' corners. Edges snap to neighbouring rooms and the footprint. Rename a room in the table on the left to change what it is.</p></div></section>`;
   bindSetupPlan();
 }
@@ -2698,6 +2713,7 @@ function handleExtraClick(t,e){
   const cd=t.closest('[data-cdel]'); if(cd){ const r=S.rooms[UI.setupSel]; const P=roomPoly(r); if(P.length<=3) return true; const ci=+cd.dataset.cdel; const K=roomKeys(r); P.splice(ci,1); K.splice(ci,1); setRoomPoly(r.id,P,K); return true; }
   if(t.closest('#mkRect')){ const r=clone(S.rooms[UI.setupSel]); delete r.poly; delete r.ek; saveRoom(UI.setupSel,r); toast(r.name+' is a rectangle again.'); return true; }
   const oa=t.closest('[data-oadd]'); if(oa){ const r=clone(S.rooms[UI.setupSel]); r.openings=r.openings||[]; r.openings.push({wall:'front',type:oa.dataset.oadd,offset:0.3,width:oa.dataset.oadd==='door'?0.8:oa.dataset.oadd==='window'?1.0:0.9,hinge:'start'}); saveRoom(UI.setupSel,r); return true; }
+  const gp=t.closest('[data-gap]'); if(gp&&UI.setupSel){ openGapEdit(+gp.dataset.gap); return true; }
   const od=t.closest('[data-odel]'); if(od){ const r=clone(S.rooms[UI.setupSel]); r.openings.splice(Number(od.dataset.odel),1); saveRoom(UI.setupSel,r); return true; }
   if(t.closest('#suDone')){ saveMeta({setupDone:true}); go('house'); return true; }
   if(t.closest('#csvCur')){ UI.csv.text=roomsCSV(); UI.csv.msg=''; renderSetup(); return true; }
@@ -3730,7 +3746,7 @@ document.addEventListener('click',e=>{ if(UI.view!=='walk') return; const t=e.ta
 document.addEventListener('change',e=>{ const t=e.target; if(t.dataset&&t.dataset.fin){ const r=clone(S.rooms[t.dataset.fin]); r.finish={...(r.finish||{}),[t.dataset.fk]:t.value}; saveRoom(t.dataset.fin,r); } });
 // live preview while typing door / window / opening sizes (saved when the field is left)
 document.addEventListener('input',e=>{ const t=e.target; if(!t.dataset||t.dataset.of==null||!UI.setupSel||!S.rooms[UI.setupSel]) return; const f=t.dataset.of; if(!['offset','width','height','sill','fanH'].includes(f)) return; if(t.value===''||isNaN(+t.value)) return;
-  const r=S.rooms[UI.setupSel]; const o=(r.openings||[])[Number(t.dataset.oi)]; if(!o) return; o[f]=Math.max(0,Number(t.value)); const g=$('#suPlanG'); if(g) g.innerHTML=planG(r.level,{fill:'plain',dims:true,click:'srm',sel:UI.setupSel}); });
+  const r=S.rooms[UI.setupSel]; const o=(r.openings||[])[Number(t.dataset.oi)]; if(!o) return; o[f]=Math.max(0,Number(t.value)); const g=$('#suPlanG'); if(g) g.innerHTML=planG(r.level,{fill:'plain',dims:true,click:'srm',sel:UI.setupSel})+gapsG(r); });
 document.addEventListener('input',e=>{ if(e.target.id==='wBright'){ WK.bright=+e.target.value; wkSave(); if(W3){ W3.renderer.toneMappingExposure=WK.bright; W3.draw(); } } });
 window.addEventListener('resize',()=>{ if(UI.view==='walk'){ const wp=$('.walkp'); if(wp){ const nv=$('nav.tabs'); const nh=nv&&getComputedStyle(nv).position==='fixed'?nv.offsetHeight:0; wp.style.height=Math.max(320,innerHeight-wp.getBoundingClientRect().top-nh)+'px'; } } });
 document.addEventListener('click',e=>{ if(UI.view!=='bills') return; const t=e.target; if(t.closest('#billManual')){ openBill(null); return; }
