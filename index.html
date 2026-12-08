@@ -300,7 +300,8 @@ textarea{resize:vertical}
 #updBar{position:fixed;top:calc(10px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:60;display:flex;gap:10px;align-items:center;background:var(--ink);color:var(--panel);padding:8px 8px 8px 14px;border-radius:999px;box-shadow:0 8px 24px rgba(0,0,0,.3);font-size:13px;max-width:calc(100vw - 24px)}
 /* Deliberate editing */
 #bubble{position:fixed;left:50%;bottom:18px;transform:translate(-50%,140%);display:flex;align-items:center;gap:10px;max-width:min(540px,calc(100vw - 24px));background:var(--ink);color:var(--panel);border-radius:999px;padding:7px 7px 7px 14px;box-shadow:0 10px 30px rgba(0,0,0,.3);z-index:48;font-size:13px;cursor:pointer;transition:transform .18s ease;opacity:.98}
-#bubble.show{transform:translate(-50%,0)}
+#bubble:not(.show){visibility:hidden;opacity:0!important;pointer-events:none;transition:transform .18s ease,opacity .18s ease,visibility 0s linear .18s}
+#bubble.show{transform:translate(-50%,0);visibility:visible;transition:transform .18s ease,opacity .18s ease}
 body:has(#bubble.show) #newTaskBtn{opacity:0;pointer-events:none}
 #bubble{touch-action:none;user-select:none;-webkit-user-select:none}
 #bubble .bd{width:10px;height:10px;border-radius:50%;flex:none;box-shadow:0 0 0 2px rgba(255,255,255,.35)}
@@ -694,7 +695,7 @@ document.addEventListener('wheel',e=>{ if(e.ctrlKey&&!e.target.closest(ZOOM_OK))
 document.addEventListener('keydown',e=>{ if((e.ctrlKey||e.metaKey)&&['+','=','-','0'].includes(e.key)) e.preventDefault(); });
 document.addEventListener('touchmove',e=>{ if(e.touches&&e.touches.length>1&&!e.target.closest(ZOOM_OK)) e.preventDefault(); },{passive:false});
 /* ---------- Constants ---------- */
-const APP_VERSION='2026-12-08.41';
+const APP_VERSION='2026-12-08.42';
 const SECTORS=[
   {key:'walls',label:'Plastering & wall works',color:'#a47a45'},
   {key:'electrical',label:'Electrical',color:'#d29500'},
@@ -1806,7 +1807,7 @@ const bubble={el:null,on:null,
       const finish=(tap)=>{ if(!sw) return false; const {dx,dy,t}=sw; sw=null; el.style.transition='';
         if(Math.abs(dx)+Math.abs(dy)<=16){ el.style.transform=''; el.style.opacity=''; if(tap) act(t); return !!tap; }
         this.tapAt=Date.now();
-        if(Math.abs(dx)>40||Math.abs(dy)>20){ const side=Math.abs(dx)>=Math.abs(dy); el.style.transform=`translate(calc(-50% + ${side?(dx>0?120:-120):0}vw), ${side?0:(dy>0?150:-300)}%)`; el.style.opacity='0'; setTimeout(()=>{ el.style.transform=''; el.style.opacity=''; dismissBubble(); },180); }
+        if(Math.abs(dx)>40||Math.abs(dy)>20){ const side=Math.abs(dx)>=Math.abs(dy); el.style.transform=`translate(calc(-50% + ${side?(dx>0?120:-120):0}vw), ${side?0:(dy>0?150:-300)}%)`; el.style.opacity='0'; setTimeout(()=>{ dismissBubble(); this.el.classList.remove('show'); setTimeout(()=>{ el.style.transform=''; el.style.opacity=''; },220); },180); }
         else { el.style.transform=''; el.style.opacity=''; } return true; };
       // the close button answers any kind of tap, whatever the browser sends
       const closeNow=e=>{ const x=e.target.closest&&e.target.closest('.bx'); if(!x) return false; e.preventDefault(); e.stopPropagation(); sw=null; el.style.transform=''; el.style.opacity=''; this.tapAt=Date.now(); dismissBubble(); return true; };
