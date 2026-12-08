@@ -719,7 +719,7 @@ document.addEventListener('wheel',e=>{ if(e.ctrlKey&&!e.target.closest(ZOOM_OK))
 document.addEventListener('keydown',e=>{ if((e.ctrlKey||e.metaKey)&&['+','=','-','0'].includes(e.key)) e.preventDefault(); });
 document.addEventListener('touchmove',e=>{ if(e.touches&&e.touches.length>1&&!e.target.closest(ZOOM_OK)) e.preventDefault(); },{passive:false});
 /* ---------- Constants ---------- */
-const APP_VERSION='2026-12-08.75';
+const APP_VERSION='2026-12-08.76';
 const SECTORS=[
   {key:'walls',label:'Plastering & wall works',color:'#a47a45'},
   {key:'electrical',label:'Electrical',color:'#d29500'},
@@ -1021,16 +1021,16 @@ function uStairSteps(r,H){ const sc=r.stairs||{}; const W=+sc.width||Math.min(1.
   for(let k=1;k<legs;k++){ const c=cs[k], u=unit(cs[k-1],c), v=unit(c,cs[k+1]); const q=[c[0]-u[0]*W+v[0]*W,c[1]-u[1]*W+v[1]*W]; for(let j=0;j<=10;j++){ const th=j/10*Math.PI/2; const d=[-v[0]*Math.cos(th)+u[0]*Math.sin(th),-v[1]*Math.cos(th)+u[1]*Math.sin(th)]; pts.push([q[0]+d[0]*W/2,q[1]+d[1]*W/2]); } }
   const ul=unit(cs[legs-1],cs[legs]); const up=unit(cs[legs-2],cs[legs-1]); pts.push([cs[legs][0]-up[0]*W/2,cs[legs][1]-up[1]*W/2]);
   const cum=[0]; for(let i=1;i<pts.length;i++) cum.push(cum[i-1]+Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1])); const Lt=cum[cum.length-1];
-  const n=Math.max(8,Math.round(H/.185)); const rise=H/n; const t=Lt/n; const mx=(x0+x1)/2, my=(y0+y1)/2; const out=[];
+  const n=+sc.steps>=4?Math.round(+sc.steps):Math.max(8,Math.round(H/.185)); const rise=H/n; const t=Lt/n; const mx=(x0+x1)/2, my=(y0+y1)/2; const out=[];
   for(let i=0;i<n;i++){ const sAt=(i+.5)*t; let j=1; while(j<cum.length-1&&cum[j]<sAt) j++; const f=(sAt-cum[j-1])/((cum[j]-cum[j-1])||1); const a=pts[j-1], b=pts[j]; const x=a[0]+(b[0]-a[0])*f, y=a[1]+(b[1]-a[1])*f; const d=unit(a,b);
     let px=-d[1], py=d[0]; if((mx-x)*px+(my-y)*py<0){ px=-px; py=-py; } out.push({x,y,w:W,t:t+.01,ang:Math.atan2(d[1],d[0]),z1:rise*(i+1),px,py}); }
   return out; }
-function spiralSteps(r,H){ const sc=r.stairs||{}; const [cx,cy]=polyCentroid(roomPoly(r)); const R0=Math.max(.45,(+sc.width||Math.min(r.w,r.d))/2-.03); const n=Math.max(10,Math.round(H/.2)); const rise=H/n;
+function spiralSteps(r,H){ const sc=r.stairs||{}; const [cx,cy]=polyCentroid(roomPoly(r)); const R0=Math.max(.45,(+sc.width||Math.min(r.w,r.d))/2-.03); const n=+sc.steps>=4?Math.round(+sc.steps):Math.max(10,Math.round(H/.2)); const rise=H/n;
   const per=Math.max(12,Math.round(sc.per||14)); const sg=+sc.dir===1?1:-1; const D=(+sc.turns>0?Math.PI*2*(+sc.turns)/n:Math.PI*2/per)*sg; const a0={R:0,B:Math.PI/2,L:Math.PI,F:-Math.PI/2,FR:-Math.PI/4,FL:-3*Math.PI/4,BL:3*Math.PI/4,BR:Math.PI/4}[sc.start||'FR']; const out=[];
   for(let i=0;i<n;i++){ const a=a0+D*(i+.5); const rm=R0*.55; const x=cx+Math.cos(a)*rm, y=cy+Math.sin(a)*rm; const tx=-Math.sin(a)*Math.sign(D), ty=Math.cos(a)*Math.sign(D);
     out.push({x,y,w:R0*.95,t:Math.abs(D)*R0*.8,ang:Math.atan2(ty,tx),z1:rise*(i+1),px:Math.cos(a),py:Math.sin(a),spiral:{cx,cy,R:R0}}); }
   return out; }
-function stairSteps(r,H){ if(isWell(r)) return []; H=H+.25; /* = SLAB: stairs climb the room height plus the floor slab, so the top step is level with the floor above */ if(r.stairs&&r.stairs.type==='spiral') return spiralSteps(r,H); if(r.stairs&&(r.stairs.type==='u'||r.stairs.type==='l')) return uStairSteps(r,H); const c=stairCfg(r); if(!c) return []; const {e,type,width:W}=c; const n=Math.max(8,Math.round(H/.185)); const rise=H/n;
+function stairSteps(r,H){ if(isWell(r)) return []; H=H+.25; /* = SLAB: stairs climb the room height plus the floor slab, so the top step is level with the floor above */ if(r.stairs&&r.stairs.type==='spiral') return spiralSteps(r,H); if(r.stairs&&(r.stairs.type==='u'||r.stairs.type==='l')) return uStairSteps(r,H); const c=stairCfg(r); if(!c) return []; const {e,type,width:W}=c; const n=+(r.stairs||{}).steps>=4?Math.round(+r.stairs.steps):Math.max(8,Math.round(H/.185)); const rise=H/n;
   const a=c.rev?e.b:e.a, d=c.rev?[-e.d[0],-e.d[1]]:e.d, nn=e.n; const steps=[];
   if(type==='straight'){ const tread=Math.min(.28,(e.L-.15)/n); for(let i=0;i<n;i++){ const s=.05+tread*(i+.5); steps.push({x:a[0]+d[0]*s+nn[0]*(W/2+.02),y:a[1]+d[1]*s+nn[1]*(W/2+.02),w:W,t:tread,ang:Math.atan2(d[1],d[0]),z1:rise*(i+1),px:nn[0],py:nn[1]}); } }
   else { const turn=Math.max(3,Math.round(n*.28)), str=n-turn; const R=W*.55; const tread=Math.min(.28,Math.max(.18,(e.L-.1-R-W/2)/Math.max(1,str)));
@@ -1044,6 +1044,14 @@ function floorBandsOf(r){ return Array.isArray(r.fbands)?r.fbands.filter(b=>+b[0
 function floorZAt(r,x,y){ const top=+r.floorZ||0; const bs=floorBandsOf(r); if(!bs.length) return top; const B=polyBox(roomPoly(r)); let y0=B.y; for(const [dd,z] of bs){ if(y<y0+ +dd) return +z||0; y0+=+dd; } return top; }
 // ceiling height in a room: a lower and/or sloped ceiling (front -> back), else the floor height
 function ceilAt(r,x,y){ const H=+(S.meta.heights||[])[r.level]||2.7; if(!(+r.ceil0>0)&&!(+r.ceil1>0)) return H; const h0=+r.ceil0>0?+r.ceil0:H, h1=+r.ceil1>0?+r.ceil1:h0; const t=r.d?Math.max(0,Math.min(1,(y-r.y)/r.d)):0; return Math.min(H,h0+(h1-h0)*t); }
+// a flight of stairs with a smooth sloping underside (soffit), like a stone stair: thin treads on top, one smooth surface below
+function addStairBody(scene,st,z0,stepM,soffM){ if(!st.length) return; if(st[0].spiral){ const r0=st[0].z1; st.forEach(p=>{ const hh=Math.min(p.z1,r0+.2); const m=new THREE.Mesh(new THREE.BoxGeometry(p.t,hh,p.w),stepM); m.position.set(p.x,z0+p.z1-hh/2+.06,p.y); m.rotation.y=-p.ang; m.castShadow=true; m.receiveShadow=true; scene.add(m); }); return; }
+  const rise=st[0].z1, waist=.13; const hs=p=>Math.max(0,p.z1-rise*1.5-waist); // underside height under the middle of each step
+  st.forEach(p=>{ const bot=Math.max(0,hs(p)+rise/2), hh=p.z1-bot; const m=new THREE.Mesh(new THREE.BoxGeometry(p.t,hh,p.w),stepM); m.position.set(p.x,z0+bot+hh/2+.06,p.y); m.rotation.y=-p.ang; m.castShadow=true; m.receiveShadow=true; scene.add(m); });
+  const V=[], I=[]; const push=(x,y,z)=>{ V.push(x,y,z); return V.length/3-1; }; const rows=[];
+  st.forEach((p,i)=>{ const h=hs(p); if(h<=0&&i<st.length-1&&hs(st[i+1])<=0) return; const qx=p.px*p.w/2, qy=p.py*p.w/2; rows.push({i:push(p.x+qx,z0+h+.06,p.y+qy),o:push(p.x-qx,z0+h+.06,p.y-qy),it:push(p.x+qx,z0+Math.max(h,0)+rise*1.2+.06,p.y+qy),ot:push(p.x-qx,z0+Math.max(h,0)+rise*1.2+.06,p.y-qy)}); });
+  for(let k=0;k<rows.length-1;k++){ const a=rows[k], b=rows[k+1]; I.push(a.i,b.i,b.o, a.i,b.o,a.o); /* sides up to the treads */ I.push(a.i,a.it,b.it, a.i,b.it,b.i); I.push(a.o,b.o,b.ot, a.o,b.ot,a.ot); }
+  if(I.length){ const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute(V,3)); g.setIndex(I); g.computeVertexNormals(); const m=new THREE.Mesh(g,soffM); m.castShadow=true; m.receiveShadow=true; scene.add(m); } }
 function stepAt(steps,x,y){ let z=0; for(const s of steps){ const dx=x-s.x, dy=y-s.y; const c=Math.cos(s.ang), sn=Math.sin(s.ang); const u=dx*c+dy*sn, v=-dx*sn+dy*c; if(Math.abs(u)<=s.t/2+.02&&Math.abs(v)<=s.w/2) z=Math.max(z,s.z1); } return z; }
 function floorKind(r){ if(r.finish&&r.finish.floor&&r.finish.floor!=='auto') return r.finish.floor; const n=(r.name||'').toLowerCase(); if(r.outdoor||/yard|terrace|roof|balcon|garden|court/.test(n)) return 'stone'; if(/bath|toilet|wc|shower|wash|laundry|utility/.test(n)) return 'tileL'; if(/kitchen/.test(n)) return 'tileW'; if(/stair|hall|corridor|landing|entrance/.test(n)) return 'stone'; return 'wood'; }
 function floorTex(kind){ const c=document.createElement('canvas'); c.width=c.height=256; const g=c.getContext('2d');
@@ -1336,7 +1344,7 @@ function buildWalk(){
   // stairwells: show the stairs coming up from the floor below, with the walls of the well
   const wellMat=mat({color:'#e6dcc6',roughness:.7});
   for(const r of rs.filter(isWell)){ const st=stairsBelow(r); if(!st.length) continue; const Hb=st[0].below+SLAB; const r0=st[0].z1;
-    st.forEach(p=>{ const hh=Math.min(p.z1,r0+.2); const m=new THREE.Mesh(new THREE.BoxGeometry(p.t,hh,p.w),wellMat); m.position.set(p.x,p.z1-hh/2+.06-Hb,p.y); m.rotation.y=-p.ang; m.receiveShadow=true; scene.add(m);
+    addStairBody(scene,st,-Hb,wellMat,mat({color:'#f1ece2',roughness:.9,side:THREE.DoubleSide})); st.forEach(p=>{
       if(!p.spiral&&p.z1-Hb>-2.4){ const post=new THREE.Mesh(new THREE.CylinderGeometry(.012,.012,.9,6),railMat); post.position.set(p.x+p.px*(p.w/2-.04),p.z1-Hb+.06+.45,p.y+p.py*(p.w/2-.04)); scene.add(post); } });
     stairHandrail(scene,st,-Hb,railMat);
   }
@@ -1356,7 +1364,8 @@ function buildWalk(){
     const cg=new THREE.ShapeGeometry(new THREE.Shape(roomPoly(up).map(p=>new THREE.Vector2(p[0],p[1])))); cg.rotateX(Math.PI/2); cg.translate(0,top,0); scene.add(new THREE.Mesh(cg,ceil)); }
   // stairs
   const stairMat=mat({color:'#e6dcc6',roughness:.7}), rail=mat({color:'#1c1c1c',roughness:.4,metalness:.5}); const allSteps=[];
-  for(const r of rs){ const st=stairSteps(r,H); allSteps.push(...st); const rise0=st.length?st[0].z1:.18; st.forEach((p,i)=>{ const hh=Math.min(p.z1,rise0+.2); const m=new THREE.Mesh(new THREE.BoxGeometry(p.t,hh,p.w),stairMat); m.position.set(p.x,p.z1-hh/2+.06,p.y); m.rotation.y=-p.ang; m.castShadow=true; m.receiveShadow=true; scene.add(m);
+  const soffM=mat({color:'#f1ece2',roughness:.9,side:THREE.DoubleSide});
+  for(const r of rs){ const st=stairSteps(r,H); allSteps.push(...st); addStairBody(scene,st,0,stairMat,soffM); st.forEach((p,i)=>{
       const nose=new THREE.Mesh(new THREE.BoxGeometry(p.t+.01,.03,p.w+.01),mat({color:'#d8ccb3',roughness:.6})); nose.position.set(p.x,p.z1+.06-.015,p.y); nose.rotation.y=-p.ang; scene.add(nose);
       const bx=p.x+p.px*(p.w/2-.04), by=p.y+p.py*(p.w/2-.04); const post=new THREE.Mesh(new THREE.CylinderGeometry(.012,.012,.9,6),rail); post.position.set(bx,p.z1+.06+.45,by); scene.add(post); });
     stairHandrail(scene,st,0,rail);
@@ -2362,7 +2371,7 @@ const ROOM_EXTRAS={
    `},
   deck:{label:'Storage on top',on:r=>+r.deck>0,html:r=>`<label class="f" style="max-width:320px">Wooden ceiling with storage above, at height (m)<input data-deck="1" type="number" step="0.05" min="1.8" value="${r.deck||''}" placeholder="none (normal ceiling)"></label>
    `},
-  stairs:{label:'Stairs',on:r=>!!(r.stairs&&r.stairs.type&&r.stairs.type!=='none')||isStairRoom(r),html:r=>`${(()=>{ const sc=r.stairs||{}; const type=sc.type||(isStairRoom(r)?'curved':'none'); return `<div class="grid2"><label class="f">Staircase in this room<select data-stf="type"><option value="none" ${type==='none'?'selected':''}>None</option><option value="straight" ${type==='straight'?'selected':''}>Straight flight</option><option value="curved" ${type==='curved'?'selected':''}>Curved (turns at the top)</option><option value="l" ${type==='l'?'selected':''}>L-shape (one turn)</option><option value="u" ${type==='u'?'selected':''}>U-shape (two turns)</option><option value="spiral" ${type==='spiral'?'selected':''}>Spiral (round a pole)</option><option value="well" ${type==='well'?'selected':''}>Open stairwell (stairs from the floor below)</option></select></label>
+  stairs:{label:'Stairs',on:r=>!!(r.stairs&&r.stairs.type&&r.stairs.type!=='none')||isStairRoom(r),html:r=>`${(()=>{ const sc=r.stairs||{}; const type=sc.type||(isStairRoom(r)?'curved':'none'); return `<div class="grid2"><label class="f">Staircase in this room<select data-stf="type"><option value="none" ${type==='none'?'selected':''}>None</option><option value="straight" ${type==='straight'?'selected':''}>Straight flight</option><option value="curved" ${type==='curved'?'selected':''}>Curved (turns at the top)</option><option value="l" ${type==='l'?'selected':''}>L-shape (one turn)</option><option value="u" ${type==='u'?'selected':''}>U-shape (two turns)</option><option value="spiral" ${type==='spiral'?'selected':''}>Spiral (round a pole)</option><option value="well" ${type==='well'?'selected':''}>Open stairwell (stairs from the floor below)</option></select></label>${type!=='none'&&type!=='well'?`<label class="f">Number of steps<input data-stf="steps" type="number" step="1" min="4" max="40" value="${sc.steps??''}" placeholder="auto (${Math.max(8,Math.round(((+(S.meta.heights||[])[r.level]||2.7)+.25)/(type==='spiral'?.2:.185)))})"></label>`:''}
    ${type==='spiral'?`<label class="f">First step towards the<select data-stf="start">${[['R','Right'],['B','Back'],['L','Left'],['F','Front'],['FR','Front-right'],['FL','Front-left'],['BR','Back-right'],['BL','Back-left']].map(([k,l])=>`<option value="${k}" ${(sc.start||'FR')===k?'selected':''}>${l}</option>`).join('')}</select></label><label class="f">Winds<select data-stf="dir"><option value="-1" ${(+(sc.dir??-1))===-1?'selected':''}>Anticlockwise going up</option><option value="1" ${(+sc.dir)===1?'selected':''}>Clockwise going up</option></select></label><label class="f">Turns from bottom to top<input data-stf="turns" type="number" step="0.25" min="0.25" value="${sc.turns||''}" placeholder="auto"></label><label class="f">Diameter (m)<input data-stf="width" type="number" step="0.05" min="0.9" value="${sc.width||''}" placeholder="${Math.min(r.w,r.d).toFixed(2)}"></label>`:''}
    ${type==='u'||type==='l'?`<label class="f">First step in the<select data-stf="start">${[['FR','Front-right corner'],['FL','Front-left corner'],['BR','Back-right corner'],['BL','Back-left corner']].map(([k,l])=>`<option value="${k}" ${(sc.start||'FR')===k?'selected':''}>${l}</option>`).join('')}</select></label>
    <label class="f">First flight runs along the<select data-stf="dir">${(()=>{ const st=sc.start||'FR'; const opts={FR:[[-1,'front wall (towards the left)'],[1,'right wall (towards the back)']],FL:[[1,'front wall (towards the right)'],[-1,'left wall (towards the back)']],BR:[[1,'back wall (towards the left)'],[-1,'right wall (towards the front)']],BL:[[-1,'back wall (towards the right)'],[1,'left wall (towards the front)']]}[st]; return opts.map(([v,l])=>`<option value="${v}" ${(+(sc.dir??-1))===v?'selected':''}>${l}</option>`).join(''); })()}</select></label>
@@ -2787,7 +2796,7 @@ function handleExtraChange(t){
   if(t.dataset.deck!=null&&t.matches('[data-deck]')){ const r=clone(S.rooms[UI.setupSel]); if(t.value==='') delete r.deck; else r.deck=Number(t.value); saveRoom(UI.setupSel,r); return true; }
   if(t.dataset.wkind){ const r=clone(S.rooms[UI.setupSel]); r.wtype={...(r.wtype||{})}; if(t.value==='wall') delete r.wtype[t.dataset.wkind]; else r.wtype[t.dataset.wkind]=t.value; saveRoom(UI.setupSel,r);
     if(t.dataset.wnb&&S.rooms[t.dataset.wnb]){ const o=clone(S.rooms[t.dataset.wnb]); o.wtype={...(o.wtype||{})}; if(t.value==='wall') delete o.wtype[t.dataset.wnbk]; else o.wtype[t.dataset.wnbk]=t.value; saveRoom(o.id,o); } return true; }
-  if(t.dataset.stf){ const r=clone(S.rooms[UI.setupSel]); const k=t.dataset.stf; r.stairs={...(r.stairs||{}),[k]:t.type==='checkbox'?t.checked:['width','ax','ay','aw','ad','turns'].includes(k)?(t.value===''?'':Number(t.value)):k==='dir'?Number(t.value):t.value}; if(k==='start'&&r.stairs.type!=='spiral') r.stairs.dir={FR:-1,FL:1,BR:1,BL:-1}[t.value]; saveRoom(UI.setupSel,r); return true; }
+  if(t.dataset.stf){ const r=clone(S.rooms[UI.setupSel]); const k=t.dataset.stf; r.stairs={...(r.stairs||{}),[k]:t.type==='checkbox'?t.checked:['width','ax','ay','aw','ad','turns','steps'].includes(k)?(t.value===''?'':Number(t.value)):k==='dir'?Number(t.value):t.value}; if(k==='start'&&r.stairs.type!=='spiral') r.stairs.dir={FR:-1,FL:1,BR:1,BL:-1}[t.value]; saveRoom(UI.setupSel,r); return true; }
   if(t.dataset.wt){ const r=clone(S.rooms[UI.setupSel]); r.wt={...(r.wt||{})}; const v=Number(t.value); if(v>0) r.wt[t.dataset.wt]=v; else delete r.wt[t.dataset.wt]; saveRoom(UI.setupSel,r); return true; }
   if(t.id==='suD'){ saveMeta({depth:Math.max(0,Number(t.value)||0)}); return true; }
   if(t.dataset.height!=null){ const h=[...(S.meta.heights||[2.9,2.9,2.4])]; h[Number(t.dataset.height)]=Math.max(1,Number(t.value)||2.7); saveMeta({heights:h}); return true; }
