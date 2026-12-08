@@ -716,7 +716,7 @@ document.addEventListener('wheel',e=>{ if(e.ctrlKey&&!e.target.closest(ZOOM_OK))
 document.addEventListener('keydown',e=>{ if((e.ctrlKey||e.metaKey)&&['+','=','-','0'].includes(e.key)) e.preventDefault(); });
 document.addEventListener('touchmove',e=>{ if(e.touches&&e.touches.length>1&&!e.target.closest(ZOOM_OK)) e.preventDefault(); },{passive:false});
 /* ---------- Constants ---------- */
-const APP_VERSION='2026-12-08.62';
+const APP_VERSION='2026-12-08.63';
 const SECTORS=[
   {key:'walls',label:'Plastering & wall works',color:'#a47a45'},
   {key:'electrical',label:'Electrical',color:'#d29500'},
@@ -1254,7 +1254,7 @@ function buildWalk(){
   const floors=[]; const wood=woodTex(T.wood);
   const sheetMat=mat({map:texFrom((g,Z)=>{ for(let x=0;x<Z;x++){ const v=Math.round(222+22*Math.sin(x/Z*Math.PI*16)); g.fillStyle=`rgb(${v},${v},${v+3})`; g.fillRect(x,0,1,Z); } },128),roughness:.45,metalness:.35,side:THREE.DoubleSide}), beamMat=mat({color:'#9aa0a6',roughness:.5,metalness:.4});
   for(const r of rs){ const P=roomPoly(r); const sh=new THREE.Shape(P.map(p=>new THREE.Vector2(p[0],p[1]))); const k=floorKind(r); const tex=k==='wood'?wood:floorTex(k);
-    const geo=new THREE.ExtrudeGeometry(sh,{depth:.06,bevelEnabled:false}); geo.rotateX(Math.PI/2);
+    const fz=walk?(+r.floorZ||0):0; const geo=new THREE.ExtrudeGeometry(sh,{depth:.06+Math.max(0,fz),bevelEnabled:false}); geo.rotateX(Math.PI/2); if(fz) geo.translate(0,fz,0);
     const uv=geo.attributes.uv, pos=geo.attributes.position; for(let i=0;i<uv.count;i++) uv.setXY(i,pos.getX(i)/TEXM[k],pos.getZ(i)/TEXM[k]);
     if(!isWell(r)){ const m=new THREE.Mesh(geo,mat({map:tex,roughness:k==='wood'?.55:.35})); m.receiveShadow=true; m.userData.room=r.id; scene.add(m); floors.push(m); }
     if(walk&&!r.outdoor&&!wellAbove(r)){ const cg=new THREE.ShapeGeometry(sh); cg.rotateX(Math.PI/2); cg.translate(0,H,0); const cp=cg.attributes.position; for(let i=0;i<cp.count;i++) cp.setY(i,ceilAt(r,cp.getX(i),cp.getZ(i)));
@@ -1372,7 +1372,8 @@ function buildWalk(){
   // the top of the stairs from the floor below, seen from this floor (heights are negative: below this floor)
   const downSteps=rs.filter(isWell).flatMap(r=>stairsBelow(r).map(p=>({...p,z1:p.z1-(p.below+SLAB)})));
   const downAt=(x,z)=>{ let best=null; for(const s of downSteps){ const dx=x-s.x, dy=z-s.y, c=Math.cos(s.ang), sn=Math.sin(s.ang), u=dx*c+dy*sn, v=-dx*sn+dy*c; if(Math.abs(u)<=s.t/2+.02&&Math.abs(v)<=s.w/2&&(best==null||s.z1>best)) best=s.z1; } return best; };
-  const hAt=(x,z)=>{ const d=downAt(x,z); return d!=null?d:stepAt(allSteps,x,z); };
+  const floorAt=(x,z)=>{ let f=0; for(const r of rs){ if(+r.floorZ&&inPoly(x,z,roomPoly(r))) f=Math.max(f,+r.floorZ); } return f; };
+  const hAt=(x,z)=>{ const d=downAt(x,z); return d!=null?d:Math.max(stepAt(allSteps,x,z),floorAt(x,z)); };
   const inside=(x,z)=>{ if(downAt(x,z)!=null) return true; for(const r of rs){ const P=roomPoly(r); if(isWell(r)&&inPoly(x,z,P)) return false; } for(const r of rs){ const P=roomPoly(r); if(inPoly(x,z,P)){ // keep 0.2 m off walls
         let ok=true; for(const e of roomEdges(r)){ const wk=(r.wtype||{})[e.k]; if(wk==='open') continue; if(wk==='railing'){ const sp=(x-e.a[0])*e.d[0]+(z-e.a[1])*e.d[1]; if(railGaps(lv,e).some(g=>sp>=g.s0-.05&&sp<=g.s1+.05)) continue; } const dd=(x-e.a[0])*e.n[0]+(z-e.a[1])*e.n[1]; const s=(x-e.a[0])*e.d[0]+(z-e.a[1])*e.d[1]; if(dd<.2&&s>-.01&&s<e.L+.01){ ok=false; break; } } if(ok) return true; } }
       for(const o of ops){ if(o.type==='window') continue; const L=Math.hypot(o.p1[0]-o.p0[0],o.p1[1]-o.p0[1]); const s=((x-o.p0[0])*(o.p1[0]-o.p0[0])+(z-o.p0[1])*(o.p1[1]-o.p0[1]))/(L*L); const dd=Math.abs((x-o.p0[0])*o.n[0]+(z-o.p0[1])*o.n[1]); if(s>.08&&s<.92&&dd<.75) return true; } return false; };
@@ -2098,7 +2099,7 @@ function planG(lv,o={}){
       for(const p of [q.p0,q.p1]) g+=`<line x1="${p[0]+q.n[0]*front}" y1="${p[1]+q.n[1]*front}" x2="${p[0]-nx}" y2="${p[1]-ny}" stroke="var(--wall-top)" stroke-width=".04" pointer-events="none"/>`; } }
   if(o.labels!==false) for(const r of rs){ const fs=Math.max(.1,Math.min(.34,r.d/3,r.w*.9/(Math.max(4,r.name.length)*.55))); const p=o.fill==='progress'?progress(items({room:r.id})).pct:null; const [cx,cy]=polyCentroid(roomPoly(r));
     g+=`<text x="${cx}" y="${cy}" text-anchor="middle" dominant-baseline="middle" font-family="Bricolage Grotesque, Arial Narrow, sans-serif" font-weight="600" font-size="${fs}" fill="var(--ink)" pointer-events="none">${esc(r.name)}</text>`;
-    g+=`<text x="${cx}" y="${cy+fs*1.15}" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="${fs*.62}" fill="var(--muted)" pointer-events="none">${p!=null?p+'% · ':''}${isPoly(r)?roomArea(r).toFixed(1)+' m²':`${(+r.w).toFixed(2)} × ${(+r.d).toFixed(2)}`}</text>`; }
+    g+=`<text x="${cx}" y="${cy+fs*1.15}" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="${fs*.62}" fill="var(--muted)" pointer-events="none">${p!=null?p+'% · ':''}${isPoly(r)?roomArea(r).toFixed(1)+' m²':`${(+r.w).toFixed(2)} × ${(+r.d).toFixed(2)}`}</text>`+(+r.floorZ?`<text x="${cx}" y="${cy+fs*2.05}" text-anchor="middle" font-family="JetBrains Mono, monospace" font-size="${fs*.62}" fill="var(--accent)" pointer-events="none">FL ${+r.floorZ>0?'+':''}${Math.round(r.floorZ*100)} cm</text>`:''); }
   if(o.dims){ const W=b.x1-b.x0, D=b.y1-b.y0;
     g+=`<g stroke="var(--muted)" stroke-width="0.02" fill="var(--muted)" font-family="JetBrains Mono, monospace" font-size="0.26" pointer-events="none">
      <line x1="${b.x0}" y1="${b.y0-.7}" x2="${b.x1}" y2="${b.y0-.7}"/><line x1="${b.x0}" y1="${b.y0-.85}" x2="${b.x0}" y2="${b.y0-.55}"/><line x1="${b.x1}" y1="${b.y0-.85}" x2="${b.x1}" y2="${b.y0-.55}"/>
@@ -2314,6 +2315,7 @@ function shapeEditorHTML(r){ const P=roomPoly(r); const lv=r.level; const B=wall
      <input class="inp" id="mergeName" style="max-width:220px" value="${esc((UI.mergePick||{}).name||'')}" placeholder="Name, e.g. Hall & staircase" aria-label="Name of the merged room">
      <button class="btn small" type="button" id="mergeGo">${UI.mergeSure===r.id?'Tap again to merge':'Merge'}</button></div>
    <h3 class="sub3">Ceiling</h3><div class="grid3" style="max-width:640px"><label class="f">Height at the front (m)<input data-ceil="ceil0" type="number" step="0.05" min="1.8" value="${r.ceil0??''}" placeholder="${(+(S.meta.heights||[])[r.level]||2.7).toFixed(2)} (floor height)"></label><label class="f">Height at the back (m)<input data-ceil="ceil1" type="number" step="0.05" min="1.8" value="${r.ceil1??''}" placeholder="same as front"></label><label class="f">Ceiling type<select data-ceil="ceilKind"><option value="" ${!r.ceilKind?'selected':''}>Plaster / concrete</option><option value="sheet" ${r.ceilKind==='sheet'?'selected':''}>Roof sheets on steel beams</option></select></label></div><p class="muted" style="margin:2px 0 0;font-size:12.5px">For a lower or sloped roof. Front is the street side.</p>
+   <label class="f" style="max-width:320px;margin-top:8px">Floor raised above the rest of the floor (cm)<input data-ceil="floorZ" data-cm="1" type="number" step="1" min="-60" max="120" value="${r.floorZ?Math.round(r.floorZ*100):''}" placeholder="0 (same level)"></label>
    <h3 class="sub3">Storage on top</h3><label class="f" style="max-width:320px">Wooden ceiling with storage above, at height (m)<input data-deck="1" type="number" step="0.05" min="1.8" value="${r.deck||''}" placeholder="none (normal ceiling)"></label>
    <h3 class="sub3">Stairs</h3>${(()=>{ const sc=r.stairs||{}; const type=sc.type||(isStairRoom(r)?'curved':'none'); return `<div class="grid2"><label class="f">Staircase in this room<select data-stf="type"><option value="none" ${type==='none'?'selected':''}>None</option><option value="straight" ${type==='straight'?'selected':''}>Straight flight</option><option value="curved" ${type==='curved'?'selected':''}>Curved (turns at the top)</option><option value="l" ${type==='l'?'selected':''}>L-shape (one turn)</option><option value="u" ${type==='u'?'selected':''}>U-shape (two turns)</option><option value="spiral" ${type==='spiral'?'selected':''}>Spiral (round a pole)</option><option value="well" ${type==='well'?'selected':''}>Open stairwell (stairs from the floor below)</option></select></label>
    ${type==='spiral'?`<label class="f">First step towards the<select data-stf="start">${[['R','Right'],['B','Back'],['L','Left'],['F','Front'],['FR','Front-right'],['FL','Front-left'],['BR','Back-right'],['BL','Back-left']].map(([k,l])=>`<option value="${k}" ${(sc.start||'FR')===k?'selected':''}>${l}</option>`).join('')}</select></label><label class="f">Winds<select data-stf="dir"><option value="-1" ${(+(sc.dir??-1))===-1?'selected':''}>Anticlockwise going up</option><option value="1" ${(+sc.dir)===1?'selected':''}>Clockwise going up</option></select></label><label class="f">Turns from bottom to top<input data-stf="turns" type="number" step="0.25" min="0.25" value="${sc.turns||''}" placeholder="auto"></label><label class="f">Diameter (m)<input data-stf="width" type="number" step="0.05" min="0.9" value="${sc.width||''}" placeholder="${Math.min(r.w,r.d).toFixed(2)}"></label>`:''}
@@ -2616,7 +2618,7 @@ async function buildPDF(discs,lvls){
     // labels
     for(const r of rs){ const _c=polyCentroid(roomPoly(r)); const cx=X(_c[0]), cy=disc==='elec'||disc==='plumb'?Y(r.y)-Math.min(20,r.d*k/3):Y(_c[1]); let sz=Math.min(9,r.w*k/9); const nw=FB.widthOfTextAtSize(pdfSafe(r.name),1); sz=Math.max(4.5,Math.min(sz<5.5?5.5:sz,(r.w*k-6)/nw));
       T(r.name,cx,cy+2,{bold:true,size:sz,align:'center'});
-      if(disc==='arch') T(`${(+r.w).toFixed(2)} x ${(+r.d).toFixed(2)} m · ${roomArea(r).toFixed(1)} m²`,cx,cy-sz,{size:sz*.72,align:'center',color:grey}); }
+      if(disc==='arch') T(`${(+r.w).toFixed(2)} x ${(+r.d).toFixed(2)} m · ${roomArea(r).toFixed(1)} m²`,cx,cy-sz,{size:sz*.72,align:'center',color:grey}); if(+r.floorZ) T(`FL ${+r.floorZ>0?'+':''}${Math.round(r.floorZ*100)} cm`,cx,cy-sz*2.1,{size:sz*.72,align:'center',color:grey}); }
     // points
     const secs=disc==='elec'?['electrical','lighting']:disc==='plumb'?['plumbing']:[];
     const pts=pointList().filter(p=>PT[p.type]&&secs.includes(PT[p.type].sector)&&rs.some(r=>r.id===p.roomId));
@@ -2718,7 +2720,7 @@ function handleExtraChange(t){
   if(t.id==='suWI'){ saveMeta({wallInt:Math.max(0,Number(t.value)||0)}); return true; }
   if(t.dataset.cx!=null||t.dataset.cy!=null){ const r=S.rooms[UI.setupSel]; if(!r) return true; const P=roomPoly(r); const i=+(t.dataset.cx??t.dataset.cy); const v=Number(t.value); if(isNaN(v)) return true; P[i][t.dataset.cx!=null?0:1]=v; setRoomPoly(r.id,P); return true; }
   if(t.dataset.wh){ const r=clone(S.rooms[UI.setupSel]); r.wh={...(r.wh||{})}; if(t.value==='') delete r.wh[t.dataset.wh]; else r.wh[t.dataset.wh]=Number(t.value); saveRoom(UI.setupSel,r); return true; }
-  if(t.dataset.ceil){ const r=clone(S.rooms[UI.setupSel]); const k=t.dataset.ceil; if(t.value==='') delete r[k]; else r[k]=k==='ceilKind'?t.value:Number(t.value); saveRoom(UI.setupSel,r); return true; }
+  if(t.dataset.ceil){ const r=clone(S.rooms[UI.setupSel]); const k=t.dataset.ceil; if(t.value===''||(t.dataset.cm&&+t.value===0)) delete r[k]; else r[k]=k==='ceilKind'?t.value:t.dataset.cm?Number(t.value)/100:Number(t.value); saveRoom(UI.setupSel,r); return true; }
   if(t.dataset.deck!=null&&t.matches('[data-deck]')){ const r=clone(S.rooms[UI.setupSel]); if(t.value==='') delete r.deck; else r.deck=Number(t.value); saveRoom(UI.setupSel,r); return true; }
   if(t.dataset.wkind){ const r=clone(S.rooms[UI.setupSel]); r.wtype={...(r.wtype||{})}; if(t.value==='wall') delete r.wtype[t.dataset.wkind]; else r.wtype[t.dataset.wkind]=t.value; saveRoom(UI.setupSel,r);
     if(t.dataset.wnb&&S.rooms[t.dataset.wnb]){ const o=clone(S.rooms[t.dataset.wnb]); o.wtype={...(o.wtype||{})}; if(t.value==='wall') delete o.wtype[t.dataset.wnbk]; else o.wtype[t.dataset.wnbk]=t.value; saveRoom(o.id,o); } return true; }
