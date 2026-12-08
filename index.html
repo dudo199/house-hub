@@ -690,7 +690,7 @@ document.addEventListener('wheel',e=>{ if(e.ctrlKey&&!e.target.closest(ZOOM_OK))
 document.addEventListener('keydown',e=>{ if((e.ctrlKey||e.metaKey)&&['+','=','-','0'].includes(e.key)) e.preventDefault(); });
 document.addEventListener('touchmove',e=>{ if(e.touches&&e.touches.length>1&&!e.target.closest(ZOOM_OK)) e.preventDefault(); },{passive:false});
 /* ---------- Constants ---------- */
-const APP_VERSION='2026-12-07.39';
+const APP_VERSION='2026-12-08.40';
 const SECTORS=[
   {key:'walls',label:'Plastering & wall works',color:'#a47a45'},
   {key:'electrical',label:'Electrical',color:'#d29500'},
@@ -2344,6 +2344,18 @@ function renderBudget(){
 /* ---------- Quote from a link ---------- */
 const SHOP_HOSTS=[[/maltashopper\./,'Malta Shopper (IKEA)'],[/skroutz\./,'skroutz.mt'],[/zarahome\./,'Zara Home'],[/ikea\./,'IKEA'],[/amazon\./,'Amazon'],[/bigmat/,'BigMat'],[/homemate/,'Homemate'],[/fino/,'Fino Ferramenta'],[/scanmalta|scan\.com\.mt/,'Scan'],[/euronics/,'Euronics'],[/maltasale/,'Maltasale'],[/temu\./,'Temu'],[/aliexpress\./,'AliExpress'],[/ebay\./,'eBay'],[/hm\.com/,'H&M Home'],[/jysk\./,'JYSK']];
 const titleCase=s=>s.replace(/\b\w/g,c=>c.toUpperCase());
+// sizes like "450 x 115 x 186 mm", "20.5cm x 55.5cm", "20 5cm x 55 5cm" (from link slugs), "W45 D11.5 H18.6 cm" -> [w,d,h] in mm
+function parseSize(t){ if(!t) return null; t=String(t).replace(/(\d) (\d)(?=\s?(cm|mm)\b)/gi,'$1.$2').replace(/,(\d)/g,'.$1');
+  let m=t.match(/(\d+(?:\.\d+)?)\s*(mm|cm|m)?\s*[x×*]\s*(\d+(?:\.\d+)?)\s*(mm|cm|m)?(?:\s*[x×*]\s*(\d+(?:\.\d+)?))?\s*(mm|cm|m)?/i); if(!m) return null;
+  const u=(m[6]||m[4]||m[2]||(Math.max(+m[1],+m[3])>300?'mm':'cm')).toLowerCase(); const f=u==='mm'?1:u==='cm'?10:1000; const v=[m[1],m[3],m[5]].filter(x=>x!=null).map(x=>Math.round(+x*f));
+  return v.length===3?v:[v[0],v[0],v[1]]; }
+function sizeStr(v){ return v?v.join(' × ')+' mm':''; }
+function itemSize(it){ const qs=it.quotes||[]; const ch=qs.find(q=>q.id===it.chosen); for(const q of [ch,...qs].filter(Boolean)){ const v=parseSize(q.size)||parseSize(q.note); if(v) return v; } return parseSize(it.size)||null; }
+// keep a "custom box" in the 3D model in step with an item that has a size
+function syncItemBox(id,it){ const fid='fi_'+id; const cur=S.furniture[fid]; const v=itemSize(it);
+  if(!it.show3d||!v||!it.roomId||!S.rooms[it.roomId]){ if(cur) store.del?store.del('furniture',fid):store.put('furniture',fid,null); return; }
+  const r=S.rooms[it.roomId]; const base=cur&&cur.roomId===it.roomId?cur:{x:r.x+r.w/2,y:r.y+r.d/2,rot:0,created:Date.now()};
+  store.put('furniture',fid,{...base,kind:'custom',label:it.name,roomId:it.roomId,w:v[0],d:v[1],h:v[2],elev:it.mount!=null&&it.mount!==''?+it.mount:(base.elev||0),itemId:id}); }
 function parseLink(raw){ let u; try{ u=new URL(raw.trim()); }catch(_){ return null; } if(!/^https?:$/.test(u.protocol)) return null;
   const host=u.hostname.replace(/^www\./,''); let supplier='';
   if(/wolt\.com/.test(host)){ const m=u.pathname.match(/\/venue\/([^/]+)/); supplier=m?titleCase(m[1].replace(/-/g,' '))+' (Wolt)':'Wolt'; }
@@ -2363,7 +2375,7 @@ async function priceFromLink(url){
 async function fillFromLink(it,i,draw,ov,status){
   const q=it.quotes[i]; const p=parseLink(q.url||''); if(!p) return;
   if(!q.supplier) q.supplier=p.supplier; if(!it.name&&p.name) it.name=p.name;
-  if(!q.note&&p.name&&it.name!==p.name) q.note=p.name;
+  if(!q.note&&p.name&&it.name!==p.name) q.note=p.name; if(!q.size){ const v=parseSize(p.name)||parseSize(q.note); if(v) q.size=sizeStr(v); }
   if(status) status('Reading the page for a price…'); draw();
   const got=await priceFromLink(p.url).catch(()=>null);
   const cur=it.quotes.find(x=>x.id===q.id); if(!cur||!ov.isConnected) return;
@@ -2377,7 +2389,7 @@ function openItem(id){
     <input class="inp" data-q="${i}" data-qf="supplier" value="${esc(q.supplier)}" placeholder="Supplier / shop" aria-label="Supplier">
     <input class="inp" data-q="${i}" data-qf="price" type="number" step="0.01" min="0" value="${esc(q.price)}" placeholder="€ per unit" aria-label="Price per unit">
     <button class="btn ghost small" type="button" data-qdel="${i}" aria-label="Remove quote">✕</button>
-    <div class="wide"><input class="inp" data-q="${i}" data-qf="url" value="${esc(q.url||'')}" placeholder="Link or phone" aria-label="Link" inputmode="url"><input class="inp" data-q="${i}" data-qf="note" value="${esc(q.note||'')}" placeholder="Note (delivery, VAT, lead time)" aria-label="Note">
+    <div class="wide"><input class="inp" data-q="${i}" data-qf="url" value="${esc(q.url||'')}" placeholder="Link or phone" aria-label="Link" inputmode="url"><input class="inp" data-q="${i}" data-qf="note" value="${esc(q.note||'')}" placeholder="Note (delivery, VAT, lead time)" aria-label="Note"><input class="inp" data-q="${i}" data-qf="size" value="${esc(q.size||'')}" placeholder="Size W × D × H (e.g. 450 × 115 × 186 mm)" aria-label="Size">
     <span style="grid-column:span 2;display:flex;gap:8px;align-items:center;font-size:12px">${q.file?`<a href="${esc(q.file.url||'/_blob/'+q.file.id)}" target="_blank" rel="noopener">${esc(q.file.name||'Quote file')}</a>`:''}${CAP.assets?`<label class="btn small ghost" for="qfile${i}">${q.file?'Replace file':'Attach quote PDF / photo'}</label><input id="qfile${i}" data-qfile="${i}" type="file" accept="image/*,application/pdf" hidden>`:''}${best?'<span class="best">Cheapest</span>':''}${q.url&&/^https?:\/\//.test(q.url)?`<a class="qopen" href="${esc(q.url)}" target="_blank" rel="noopener">Open ${esc(parseLink(q.url)?.supplier||'link')} ↗</a>`:''}</span></div></div>`;
   const draw=()=>{ const prices=it.quotes.filter(q=>q.price!==''&&!isNaN(+q.price)).map(q=>+q.price); const min=prices.length?Math.min(...prices):null;
     ov.innerHTML=`<form class="modal" style="width:min(680px,100%)" id="itemForm"><h2>${id?'Edit item':'New item to buy'}</h2>
@@ -2387,6 +2399,8 @@ function openItem(id){
     <div class="grid3"><label class="f" for="ifQty">Quantity<input id="ifQty" type="number" min="0" step="any" value="${esc(it.qty)}"></label>
     <label class="f" for="ifStatus">Status<select id="ifStatus">${ISTAT.map(s=>`<option value="${s.key}" ${it.status===s.key?'selected':''}>${s.label}</option>`).join('')}</select></label>
     <label class="f" for="ifEst">Rough estimate € / unit<input id="ifEst" type="number" min="0" step="0.01" value="${esc(it.estimate)}" placeholder="before quotes"></label></div>
+    <div class="grid2"><label class="f" style="flex-direction:row;align-items:center;gap:8px"><input id="if3d" type="checkbox" ${it.show3d?'checked':''} style="width:auto"> Show as a box in the 3D model and plans <span class="muted" style="font-size:12px">(uses the chosen quote's size)</span></label>
+      <label class="f" for="ifMount">Height off the floor (mm)<input id="ifMount" type="number" min="0" step="10" value="${esc(it.mount??'')}" placeholder="0 = on the floor"></label></div>
     <div><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><h3 style="font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)">Quotes</h3><button class="btn small" type="button" id="qAdd">+ Add quote</button></div>
       <div class="qlink"><input class="inp" id="qLinkIn" type="url" inputmode="url" placeholder="Paste a product link to add a quote" aria-label="Product link"><button class="btn small primary" type="button" id="qLinkGo">Add from link</button></div>
       <div class="muted" id="qLinkMsg" style="font-size:12px;min-height:0">${esc(UI._lmsg||'')}</div>
@@ -2395,7 +2409,7 @@ function openItem(id){
     ${whereToBuyHTML(it)}
     <label class="f" for="ifNotes">Notes<textarea id="ifNotes" rows="2">${esc(it.notes||'')}</textarea></label>
     <div class="row-end">${id?`<button class="btn danger" type="button" id="ifDel">Delete</button>`:'<span></span>'}<span style="display:flex;gap:8px;align-items:center"><span class="muted num" id="ifTotal">${eur(lineTotal(it))}</span><button class="btn" type="button" id="ifCancel">Cancel</button><button class="btn primary" type="submit">Save</button></span></div></form>`; };
-  const pull=()=>{ const g=s=>ov.querySelector(s); if(!g('#ifName')) return; it.name=g('#ifName').value; it.category=g('#ifCat').value; it.roomId=g('#ifRoom').value; it.qty=g('#ifQty').value===''?1:Number(g('#ifQty').value); it.status=g('#ifStatus').value; it.estimate=g('#ifEst').value; it.notes=g('#ifNotes').value;
+  const pull=()=>{ const g=s=>ov.querySelector(s); if(!g('#ifName')) return; it.name=g('#ifName').value; it.category=g('#ifCat').value; it.roomId=g('#ifRoom').value; it.qty=g('#ifQty').value===''?1:Number(g('#ifQty').value); it.status=g('#ifStatus').value; it.estimate=g('#ifEst').value; it.notes=g('#ifNotes').value; it.show3d=!!g('#if3d')?.checked; it.mount=g('#ifMount')?.value??'';
     ov.querySelectorAll('[data-qf]').forEach(el=>{ it.quotes[+el.dataset.q][el.dataset.qf]=el.value; }); const c=ov.querySelector('input[name=chosen]:checked'); it.chosen=c?c.value:it.chosen; };
   draw(); document.body.appendChild(ov); ov.querySelector('#ifName').focus();
   const close=()=>{ov.remove(); render();};
@@ -2413,7 +2427,7 @@ function openItem(id){
     if(t.dataset.qdel!=null){ pull(); const [q]=it.quotes.splice(+t.dataset.qdel,1); if(q&&q.id===it.chosen) it.chosen=''; draw(); return; }
     if(t.id==='ifDel'){ if(t.dataset.sure){ store.del('items',id); close(); } else { t.dataset.sure='1'; t.textContent='Click again to delete'; } } });
   ov.addEventListener('keydown',e=>{ if(e.key==='Escape') close(); });
-  ov.addEventListener('submit',e=>{ e.preventDefault(); pull(); if(!it.name.trim()) return; it.name=it.name.trim(); it.quotes=it.quotes.filter(q=>q.supplier||q.price!==''||q.file); if(!it.quotes.some(q=>q.id===it.chosen)) it.chosen=''; ov.remove(); store.put('items',id||uid('i'),it); });
+  ov.addEventListener('submit',e=>{ e.preventDefault(); pull(); if(!it.name.trim()) return; it.name=it.name.trim(); it.quotes=it.quotes.filter(q=>q.supplier||q.price!==''||q.file); if(!it.quotes.some(q=>q.id===it.chosen)) it.chosen=''; ov.remove(); const iid=id||uid('i'); store.put('items',iid,it); syncItemBox(iid,it); });
 }
 
 /* ---------- PDF export ---------- */
