@@ -534,6 +534,7 @@ details.bgrp>summary i{font-style:normal;font-weight:500;font-size:12px}
 .pill.quoted{background:var(--accent-soft);color:var(--accent)}
 .pill.ordered{background:color-mix(in srgb,var(--warn) 18%,transparent);color:var(--warn)}
 .pill.paid,.pill.delivered{background:color-mix(in srgb,var(--good) 18%,transparent);color:var(--good)}
+.fl.wellf{outline:1.5px dashed rgba(80,60,30,.45);outline-offset:-1px}
 .bhide{display:flex;align-items:center;gap:8px;font-size:13px;margin:2px 0 10px;cursor:pointer}.bhide input{width:auto}.bhide .muted{font-size:12px}
 .quotes{display:flex;flex-direction:column;gap:8px}
 .qlink{display:flex;gap:6px;margin-bottom:6px}.qlink .inp{flex:1;min-width:0}
@@ -715,7 +716,7 @@ document.addEventListener('wheel',e=>{ if(e.ctrlKey&&!e.target.closest(ZOOM_OK))
 document.addEventListener('keydown',e=>{ if((e.ctrlKey||e.metaKey)&&['+','=','-','0'].includes(e.key)) e.preventDefault(); });
 document.addEventListener('touchmove',e=>{ if(e.touches&&e.touches.length>1&&!e.target.closest(ZOOM_OK)) e.preventDefault(); },{passive:false});
 /* ---------- Constants ---------- */
-const APP_VERSION='2026-12-08.53';
+const APP_VERSION='2026-12-08.54';
 const SECTORS=[
   {key:'walls',label:'Plastering & wall works',color:'#a47a45'},
   {key:'electrical',label:'Electrical',color:'#d29500'},
@@ -1414,10 +1415,10 @@ function build3D(){
       const x=(r.x-b.x0)*SCALE, y=(r.y-b.y0)*SCALE, w=r.w*SCALE, d=r.d*SCALE;
       const pr=progress(items({room:r.id}));
       let floor=r.outdoor?'var(--floor-out)':isWell(r)?'repeating-linear-gradient(45deg,rgba(0,0,0,.06) 0 6px,transparent 6px 12px)':'var(--floor)';
-      if(UI.layer==='progress'&&pr.pct!=null) floor=pctColor(pr.pct,.8);
+      if(UI.layer==='progress'&&pr.pct!=null) floor=isWell(r)?'transparent':pctColor(pr.pct,.8);
       const H0=(r.outdoor?1.0:(UI.full?(+(S.meta.heights||[])[lv]||2.7):1.1))*SCALE, H=H0;
       let wh=''; const P0=[r.x,r.y], S_=SCALE; const loc=p=>[(p[0]-P0[0])*S_,(p[1]-P0[1])*S_];
-      for(const {e,band} of bandsByLv[lv].filter(x=>x.room.id===r.id)){ if(e.kind!=='wall'){ if(e.kind==='railing'&&(!e.nb||r.id<e.nb)){ const [ax0,ay0]=[(e.a[0]-r.x)*SCALE,(e.a[1]-r.y)*SCALE], RH=.95*SCALE; wh+=`<div class="wl rail3" style="left:${ax0}px;top:${ay0-RH}px;width:${e.L*SCALE}px;height:${RH}px;transform:rotateZ(${Math.atan2(e.d[1],e.d[0])*180/Math.PI}deg) rotateX(-90deg)"></div>`; } continue; }
+      for(const {e,band} of bandsByLv[lv].filter(x=>x.room.id===r.id)){ if(e.kind!=='wall'){ if(e.kind==='railing'&&(!e.nb||r.id<e.nb)){ const RH=.95*SCALE; for(const [g0,g1] of railSegs(lv,e)){ const ax0=(e.a[0]+e.d[0]*g0-r.x)*SCALE, ay0=(e.a[1]+e.d[1]*g0-r.y)*SCALE; wh+=`<div class="wl rail3" style="left:${ax0}px;top:${ay0-RH}px;width:${(g1-g0)*SCALE}px;height:${RH}px;transform:rotateZ(${Math.atan2(e.d[1],e.d[0])*180/Math.PI}deg) rotateX(-90deg)"></div>`; } } continue; }
         if(e.timber&&e.nb&&r.id>e.nb) continue; const H=e.timber?Math.min(H0,e.h*SCALE):H0; let bg=e.timber?'#e6dcc6':'var(--wall)';
         if(UI.layer==='walls'){ const s=wallState((r.walls||{})[e.k]); if(s) bg=`color-mix(in srgb, ${s.color} 72%, transparent)`; }
         const [ax,ay]=loc(e.a), L=e.L*S_, ang=Math.atan2(e.d[1],e.d[0])*180/Math.PI, tw=Math.max(1,e.w*S_);
@@ -1430,9 +1431,11 @@ function build3D(){
       if(showSec.length){ for(const p of pts.filter(p=>p.roomId===r.id&&PT[p.type]&&showSec.includes(PT[p.type].sector))){ const cc=p.circuitId&&S.circuits[p.circuitId]; const c=cc?circColor(cc):SEC[PT[p.type].sector].color; ph+=`<div class="pt3" style="left:${(p.x-r.x)*SCALE}px;top:${(p.y-r.y)*SCALE}px;border-color:${c};${p.done?`background:${c}`:''}"></div>`; } }
       const label=w>44&&d>30?`<span>${esc(r.name)}</span>${pr.pct!=null&&UI.layer==='progress'?`<span class="p">${pr.pct}%</span>`:''}`:'';
       const clip=isPoly(r)?`clip-path:polygon(${roomPoly(r).map(p=>`${((p[0]-r.x)/(r.w||1)*100).toFixed(2)}% ${((p[1]-r.y)/(r.d||1)*100).toFixed(2)}%`).join(',')});`:'';
+      let wst=''; if(isWell(r)&&!levels.includes(lv-1)){ const sb=stairsBelow(r); const top=sb.length?sb[0].below+SLAB:0;
+        wst=sb.filter(p=>!p.spiral).map(p=>{ const w=p.t*SCALE, d=p.w*SCALE, k=Math.max(0,Math.min(1,p.z1/top)), L=Math.round(58+30*k); return `<div class="fb" style="left:${(p.x-r.x)*SCALE-w/2}px;top:${(p.y-r.y)*SCALE-d/2}px;width:${w}px;height:${d}px;transform:translateZ(1px) rotateZ(${p.ang*180/Math.PI}deg)"><div class="fbt" style="background:hsl(40 32% ${L}%);border:1px solid rgba(80,60,30,.5)"></div></div>`; }).join(''); }
       const stH=(+(S.meta.heights||[])[lv]||2.7); const _st=stairSteps(r,stH); const _r0=_st.length?_st[0].z1:.18; const stp=_st.map(p=>{ const w=p.t*SCALE, d=p.w*SCALE, Hs=Math.min(p.z1,_r0+.2)*SCALE, Zb=(p.z1*SCALE-Hs); const side=(x,y,L,a,sh)=>`<div class="wl" style="left:${x}px;top:${y-Hs}px;width:${L}px;height:${Hs}px;background:${sh};border-top:0;transform:rotateZ(${a}deg) rotateX(-90deg)"></div>`;
         return `<div class="fb" style="left:${(p.x-r.x)*SCALE-w/2}px;top:${(p.y-r.y)*SCALE-d/2}px;width:${w}px;height:${d}px;transform:translateZ(${Zb+1}px) rotateZ(${p.ang*180/Math.PI}deg)">${side(0,0,w,0,'#cdbf9f')}${side(w,0,d,90,'#d8cbac')}${side(w,d,w,180,'#cdbf9f')}${side(0,d,d,270,'#c4b594')}<div class="fbt" style="background:#ece3cf;border:1px solid rgba(80,60,30,.35);transform:translateZ(${Hs}px)"></div></div>`; }).join('');
-      html+=`<div class="rm" style="left:${x}px;top:${y}px;width:${w}px;height:${d}px">${stp}<div class="fl${UI.room===r.id?' sel':''}" data-room="${r.id}" style="background:${floor};${clip}" title="${esc(r.name)}">${label}</div>${ph}${UI.furn3d!==false?furn3D(r):''}${wh}</div>`;
+      html+=`<div class="rm" style="left:${x}px;top:${y}px;width:${w}px;height:${d}px">${stp}${wst}<div class="fl${isWell(r)?' wellf':''}${UI.room===r.id?' sel':''}" data-room="${r.id}" style="background:${floor};${clip}" title="${esc(r.name)}">${label}</div>${ph}${UI.furn3d!==false?furn3D(r):''}${wh}</div>`;
     }
     html+='</div>';
   });
