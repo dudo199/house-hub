@@ -716,7 +716,7 @@ document.addEventListener('wheel',e=>{ if(e.ctrlKey&&!e.target.closest(ZOOM_OK))
 document.addEventListener('keydown',e=>{ if((e.ctrlKey||e.metaKey)&&['+','=','-','0'].includes(e.key)) e.preventDefault(); });
 document.addEventListener('touchmove',e=>{ if(e.touches&&e.touches.length>1&&!e.target.closest(ZOOM_OK)) e.preventDefault(); },{passive:false});
 /* ---------- Constants ---------- */
-const APP_VERSION='2026-12-08.61';
+const APP_VERSION='2026-12-08.62';
 const SECTORS=[
   {key:'walls',label:'Plastering & wall works',color:'#a47a45'},
   {key:'electrical',label:'Electrical',color:'#d29500'},
@@ -1092,7 +1092,7 @@ function buildRender(){
       const m=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({map:tex,roughness:k==='wood'?.7:.5})); m.receiveShadow=true; m.userData.room=r.id; scene.add(m); floors.push(m); }
     // openings on this level, in plan coordinates
     const ops=[]; for(const r of rs) for(const op of (r.openings||[])){ const q=openingGeom(r,op); if(q) ops.push({...q,type:op.type}); }
-    for(const {room:r,e,band} of wallBands(lv)){ if(e.w<=0.005&&!e.timber) continue; if(e.timber&&e.nb&&r.id>e.nb) continue; const WH0=WH; { const WH=e.timber?Math.min(e.h,WH0):WH0; const woodR=new THREE.MeshStandardMaterial({color:'#ebe3d1',roughness:.6}); const mats=e.alu?[glass,glass,glass]:e.timber?[woodR,woodR,woodR]:[plaster,e.inner?plaster:stone,e.inner?plaster:cap];
+    for(const {room:r,e,band} of wallBands(lv)){ if(e.w<=0.005&&!e.timber) continue; if(e.timber&&e.nb&&r.id>e.nb) continue; const WH0=WH; { const WH=e.timber?Math.min(e.h,WH0):WH0; const woodR=new THREE.MeshStandardMaterial({color:'#ebe3d1',roughness:.6}); const mats=e.alu?[glass,glass,glass]:e.timber?[woodR,woodR,woodR]:[plaster,e.inner&&!(e.nb&&S.rooms[e.nb]?.outdoor)?plaster:stone,e.inner&&!(e.nb&&S.rooms[e.nb]?.outdoor)?plaster:cap];
       const cuts=[]; for(const o of ops){ const dist=p=>Math.abs((p[0]-e.a[0])*e.n[0]+(p[1]-e.a[1])*e.n[1]); if(dist(o.p0)>e.t+.06||dist(o.p1)>e.t+.06) continue;
         const s=p=>(p[0]-e.a[0])*e.d[0]+(p[1]-e.a[1])*e.d[1]; let s0=Math.min(s(o.p0),s(o.p1)), s1=Math.max(s(o.p0),s(o.p1)); if(s1<0||s0>e.L) continue; cuts.push({s0:Math.max(0,s0),s1:Math.min(e.L,s1),type:o.type,h:o.h,sill:o.sill}); }
       cuts.sort((x,y)=>x.s0-y.s0);
@@ -1275,7 +1275,7 @@ function buildWalk(){
         const top=new THREE.Mesh(new THREE.BoxGeometry(Lg,.05,.06),railMat); top.position.set(A[0]+e.d[0]*mid,.06+.95,A[1]+e.d[1]*mid); top.rotation.y=ang; scene.add(top);
         const n=Math.max(2,Math.round(Lg/.12)); for(let i=0;i<=n;i++){ const s0=g0+.03+(Lg-.06)*i/n; const post=new THREE.Mesh(new THREE.CylinderGeometry(.01,.01,.92,6),railMat); post.position.set(A[0]+e.d[0]*s0,.06+.47,A[1]+e.d[1]*s0); scene.add(post); }
         const base=new THREE.Mesh(new THREE.BoxGeometry(Lg,.06,Math.max(.06,e.t*.6)),mat({color:'#e6dcc6'})); base.position.set(A[0]+e.d[0]*mid,.09,A[1]+e.d[1]*mid); base.rotation.y=ang; scene.add(base); } } continue; }
-    if(e.w<=.005&&!e.timber) continue; if(e.timber&&e.nb&&r.id>e.nb) continue; const WHe=e.timber?Math.min(e.h,WH):WH; const wf=(r.finish&&r.finish.wall)||'auto'; const base=wf==='limestone'?limestone:plaster; const inner=wf==='auto'&&featureKey[r.id]===e.k?feature:base; const mats=e.alu?[glassW,glassW,glassW]:e.timber?[doorWoodW,doorWoodW,doorWoodW]:[inner,e.inner?base:stone,e.inner?base:stone];
+    if(e.w<=.005&&!e.timber) continue; if(e.timber&&e.nb&&r.id>e.nb) continue; const WHe=e.timber?Math.min(e.h,WH):WH; const wf=(r.finish&&r.finish.wall)||'auto'; const base=wf==='limestone'?limestone:plaster; const inner=wf==='auto'&&featureKey[r.id]===e.k?feature:base; const nbOut=!!(e.nb&&S.rooms[e.nb]?.outdoor); /* a wall onto the yard shows bare limestone on the outside */ const outM=nbOut?limestone:e.inner?base:stone; const mats=e.alu?[glassW,glassW,glassW]:e.timber?[doorWoodW,doorWoodW,doorWoodW]:[inner,outM,outM];
     const cuts=[]; for(const o of ops){ const dist=p=>Math.abs((p[0]-e.a[0])*e.n[0]+(p[1]-e.a[1])*e.n[1]); if(dist(o.p0)>e.t+.06||dist(o.p1)>e.t+.06) continue;
       const s=p=>(p[0]-e.a[0])*e.d[0]+(p[1]-e.a[1])*e.d[1]; let s0=Math.min(s(o.p0),s(o.p1)), s1=Math.max(s(o.p0),s(o.p1)); if(s1<0||s0>e.L) continue; cuts.push({s0:Math.max(0,s0),s1:Math.min(e.L,s1),type:o.type,dep:o.dep||0,h:o.h||null,sill:o.sill,fan:o.fan,op:o}); }
     cuts.sort((x,y)=>x.s0-y.s0);
@@ -1289,7 +1289,7 @@ function buildWalk(){
             bar(m0,[m0[0]+(m1[0]-m0[0])*.05/L,m0[1]+(m1[1]-m0[1])*.05/L],head,ft); bar([m1[0]-(m1[0]-m0[0])*.05/L,m1[1]-(m1[1]-m0[1])*.05/L],m1,head,ft); } }
         else piece(c.s0,c.s1,head,WHe); } if(sill>0) piece(c.s0,c.s1,0,Math.min(sill,WHe));
       if(c.type!=='window'&&!r.outdoor){ const [i0,o0]=at(c.s0),[i1,o1]=at(c.s1); const fl=new THREE.Mesh(prismGeo([i0,i1,o1,o0],0,.06),revealFloor); fl.receiveShadow=true; scene.add(fl); }
-      if(c.type==='window'&&!e.inner&&WH>sill){ const [i0,o0]=at(c.s0),[i1,o1]=at(c.s1); const fd=c.dep?Math.min(c.dep,e.w-.03):null; const m0=fd!=null?[i0[0]-e.n[0]*fd,i0[1]-e.n[1]*fd]:[(i0[0]+o0[0])/2,(i0[1]+o0[1])/2], m1=fd!=null?[i1[0]-e.n[0]*fd,i1[1]-e.n[1]*fd]:[(i1[0]+o1[0])/2,(i1[1]+o1[1])/2]; scene.add(new THREE.Mesh(prismGeo([m0,m1,[m1[0]-e.n[0]*.02,m1[1]-e.n[1]*.02],[m0[0]-e.n[0]*.02,m0[1]-e.n[1]*.02]],sill,Math.min(head,WH)),glassW));
+      if(c.type==='window'&&(!e.inner||nbOut)&&!r.outdoor&&WH>sill){ const [i0,o0]=at(c.s0),[i1,o1]=at(c.s1); const fd=c.dep?Math.min(c.dep,e.w-.03):null; const m0=fd!=null?[i0[0]-e.n[0]*fd,i0[1]-e.n[1]*fd]:[(i0[0]+o0[0])/2,(i0[1]+o0[1])/2], m1=fd!=null?[i1[0]-e.n[0]*fd,i1[1]-e.n[1]*fd]:[(i1[0]+o1[0])/2,(i1[1]+o1[1])/2]; scene.add(new THREE.Mesh(prismGeo([m0,m1,[m1[0]-e.n[0]*.02,m1[1]-e.n[1]*.02],[m0[0]-e.n[0]*.02,m0[1]-e.n[1]*.02]],sill,Math.min(head,WH)),glassW));
         // frame bars
         const fr=mat({color:'#f2f2f0',roughness:.4}); const mid=[(m0[0]+m1[0])/2,(m0[1]+m1[1])/2]; scene.add(new THREE.Mesh(prismGeo([[mid[0]-e.d[0]*.025,mid[1]-e.d[1]*.025],[mid[0]+e.d[0]*.025,mid[1]+e.d[1]*.025],[mid[0]+e.d[0]*.025+e.n[0]*.04,mid[1]+e.d[1]*.025+e.n[1]*.04],[mid[0]-e.d[0]*.025+e.n[0]*.04,mid[1]-e.d[1]*.025+e.n[1]*.04]],sill,Math.min(head,WH)),fr));
         if(walk) winList.push({e,i0,i1,sill,head}); }
