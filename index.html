@@ -719,7 +719,7 @@ document.addEventListener('wheel',e=>{ if(e.ctrlKey&&!e.target.closest(ZOOM_OK))
 document.addEventListener('keydown',e=>{ if((e.ctrlKey||e.metaKey)&&['+','=','-','0'].includes(e.key)) e.preventDefault(); });
 document.addEventListener('touchmove',e=>{ if(e.touches&&e.touches.length>1&&!e.target.closest(ZOOM_OK)) e.preventDefault(); },{passive:false});
 /* ---------- Constants ---------- */
-const APP_VERSION='2026-12-08.76';
+const APP_VERSION='2026-12-08.78';
 const SECTORS=[
   {key:'walls',label:'Plastering & wall works',color:'#a47a45'},
   {key:'electrical',label:'Electrical',color:'#d29500'},
@@ -1044,14 +1044,19 @@ function floorBandsOf(r){ return Array.isArray(r.fbands)?r.fbands.filter(b=>+b[0
 function floorZAt(r,x,y){ const top=+r.floorZ||0; const bs=floorBandsOf(r); if(!bs.length) return top; const B=polyBox(roomPoly(r)); let y0=B.y; for(const [dd,z] of bs){ if(y<y0+ +dd) return +z||0; y0+=+dd; } return top; }
 // ceiling height in a room: a lower and/or sloped ceiling (front -> back), else the floor height
 function ceilAt(r,x,y){ const H=+(S.meta.heights||[])[r.level]||2.7; if(!(+r.ceil0>0)&&!(+r.ceil1>0)) return H; const h0=+r.ceil0>0?+r.ceil0:H, h1=+r.ceil1>0?+r.ceil1:h0; const t=r.d?Math.max(0,Math.min(1,(y-r.y)/r.d)):0; return Math.min(H,h0+(h1-h0)*t); }
-// a flight of stairs with a smooth sloping underside (soffit), like a stone stair: thin treads on top, one smooth surface below
+// a flight of stairs with a smooth sloping underside (soffit), like a stone stair: one solid mesh, every step a wedge
+// whose top is level and whose bottom follows one straight line under the whole flight, so no block corners show
 function addStairBody(scene,st,z0,stepM,soffM){ if(!st.length) return; if(st[0].spiral){ const r0=st[0].z1; st.forEach(p=>{ const hh=Math.min(p.z1,r0+.2); const m=new THREE.Mesh(new THREE.BoxGeometry(p.t,hh,p.w),stepM); m.position.set(p.x,z0+p.z1-hh/2+.06,p.y); m.rotation.y=-p.ang; m.castShadow=true; m.receiveShadow=true; scene.add(m); }); return; }
-  const rise=st[0].z1, waist=.13; const hs=p=>Math.max(0,p.z1-rise*1.5-waist); // underside height under the middle of each step
-  st.forEach(p=>{ const bot=Math.max(0,hs(p)+rise/2), hh=p.z1-bot; const m=new THREE.Mesh(new THREE.BoxGeometry(p.t,hh,p.w),stepM); m.position.set(p.x,z0+bot+hh/2+.06,p.y); m.rotation.y=-p.ang; m.castShadow=true; m.receiveShadow=true; scene.add(m); });
-  const V=[], I=[]; const push=(x,y,z)=>{ V.push(x,y,z); return V.length/3-1; }; const rows=[];
-  st.forEach((p,i)=>{ const h=hs(p); if(h<=0&&i<st.length-1&&hs(st[i+1])<=0) return; const qx=p.px*p.w/2, qy=p.py*p.w/2; rows.push({i:push(p.x+qx,z0+h+.06,p.y+qy),o:push(p.x-qx,z0+h+.06,p.y-qy),it:push(p.x+qx,z0+Math.max(h,0)+rise*1.2+.06,p.y+qy),ot:push(p.x-qx,z0+Math.max(h,0)+rise*1.2+.06,p.y-qy)}); });
-  for(let k=0;k<rows.length-1;k++){ const a=rows[k], b=rows[k+1]; I.push(a.i,b.i,b.o, a.i,b.o,a.o); /* sides up to the treads */ I.push(a.i,a.it,b.it, a.i,b.it,b.i); I.push(a.o,b.o,b.ot, a.o,b.ot,a.ot); }
-  if(I.length){ const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute(V,3)); g.setIndex(I); g.computeVertexNormals(); const m=new THREE.Mesh(g,soffM); m.castShadow=true; m.receiveShadow=true; scene.add(m); } }
+  const n=st.length, rise=st[0].z1, waist=.17, Y=z0+.06; const dirOf=p=>[Math.cos(p.ang),Math.sin(p.ang)];
+  // boundaries between steps: shared edges, so neighbouring steps meet exactly (winders become wedges)
+  const B=[]; for(let k=0;k<=n;k++){ let mx,my,qx,qy,w; if(k===0){ const p=st[0], d=dirOf(p); mx=p.x-d[0]*p.t/2; my=p.y-d[1]*p.t/2; qx=p.px; qy=p.py; w=p.w; } else if(k===n){ const p=st[n-1], d=dirOf(p); mx=p.x+d[0]*p.t/2; my=p.y+d[1]*p.t/2; qx=p.px; qy=p.py; w=p.w; } else { const a=st[k-1], b=st[k]; mx=(a.x+b.x)/2; my=(a.y+b.y)/2; qx=a.px+b.px; qy=a.py+b.py; const L=Math.hypot(qx,qy)||1; qx/=L; qy/=L; w=(a.w+b.w)/2; }
+    const hb=Math.max(0,rise*k-waist); B.push({i:[mx+qx*w/2,my+qy*w/2],o:[mx-qx*(w/2-.012),my-qy*(w/2-.012)],h:hb}); } /* outer edge kept 12 mm off the wall so the two surfaces don't flicker */
+  const top=[], bot=[]; const tri=(arr,a,b,c)=>{ const ux=b[0]-a[0],uy=b[1]-a[1],uz=b[2]-a[2],vx=c[0]-a[0],vy=c[1]-a[1],vz=c[2]-a[2]; const cx=uy*vz-uz*vy,cy=uz*vx-ux*vz,cz=ux*vy-uy*vx; if(cx*cx+cy*cy+cz*cz<1e-10) return; /* skip zero-size slivers (they render black) */ arr.push(...a,...b,...c); }; const quad=(arr,a,b,c,d)=>{ tri(arr,a,b,c); tri(arr,a,c,d); };
+  for(let k=0;k<n;k++){ const z=st[k].z1, F=B[k], K=B[k+1]; const P=(pt,h)=>[pt[0],Y+h,pt[1]];
+    const fiT=P(F.i,z), foT=P(F.o,z), kiT=P(K.i,z), koT=P(K.o,z), fiB=P(F.i,F.h), foB=P(F.o,F.h), kiB=P(K.i,K.h), koB=P(K.o,K.h);
+    quad(top,fiT,kiT,koT,foT); /* tread */ quad(top,fiB,fiT,foT,foB); /* riser (front) */ if(k===n-1) quad(top,koB,koT,kiT,kiB);
+    quad(bot,fiB,foB,koB,kiB); /* underside */ quad(bot,fiB,kiB,kiT,fiT); /* inner side */ quad(bot,foB,foT,koT,koB); /* outer side */ }
+  for(const [arr,m] of [[top,stepM],[bot,soffM]]){ const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.Float32BufferAttribute(arr,3)); g.computeVertexNormals(); const mm=m.clone(); mm.side=THREE.DoubleSide; const me=new THREE.Mesh(g,mm); me.castShadow=true; me.receiveShadow=true; scene.add(me); } }
 function stepAt(steps,x,y){ let z=0; for(const s of steps){ const dx=x-s.x, dy=y-s.y; const c=Math.cos(s.ang), sn=Math.sin(s.ang); const u=dx*c+dy*sn, v=-dx*sn+dy*c; if(Math.abs(u)<=s.t/2+.02&&Math.abs(v)<=s.w/2) z=Math.max(z,s.z1); } return z; }
 function floorKind(r){ if(r.finish&&r.finish.floor&&r.finish.floor!=='auto') return r.finish.floor; const n=(r.name||'').toLowerCase(); if(r.outdoor||/yard|terrace|roof|balcon|garden|court/.test(n)) return 'stone'; if(/bath|toilet|wc|shower|wash|laundry|utility/.test(n)) return 'tileL'; if(/kitchen/.test(n)) return 'tileW'; if(/stair|hall|corridor|landing|entrance/.test(n)) return 'stone'; return 'wood'; }
 function floorTex(kind){ const c=document.createElement('canvas'); c.width=c.height=256; const g=c.getContext('2d');
@@ -1366,7 +1371,7 @@ function buildWalk(){
   const stairMat=mat({color:'#e6dcc6',roughness:.7}), rail=mat({color:'#1c1c1c',roughness:.4,metalness:.5}); const allSteps=[];
   const soffM=mat({color:'#f1ece2',roughness:.9,side:THREE.DoubleSide});
   for(const r of rs){ const st=stairSteps(r,H); allSteps.push(...st); addStairBody(scene,st,0,stairMat,soffM); st.forEach((p,i)=>{
-      const nose=new THREE.Mesh(new THREE.BoxGeometry(p.t+.01,.03,p.w+.01),mat({color:'#d8ccb3',roughness:.6})); nose.position.set(p.x,p.z1+.06-.015,p.y); nose.rotation.y=-p.ang; scene.add(nose);
+      if(p.spiral){ const nose=new THREE.Mesh(new THREE.BoxGeometry(p.t+.01,.03,p.w+.01),mat({color:'#d8ccb3',roughness:.6})); nose.position.set(p.x,p.z1+.06-.015,p.y); nose.rotation.y=-p.ang; scene.add(nose); }
       const bx=p.x+p.px*(p.w/2-.04), by=p.y+p.py*(p.w/2-.04); const post=new THREE.Mesh(new THREE.CylinderGeometry(.012,.012,.9,6),rail); post.position.set(bx,p.z1+.06+.45,by); scene.add(post); });
     stairHandrail(scene,st,0,rail);
     if(st[0]&&st[0].spiral){ const sp=st[0].spiral; const pole=new THREE.Mesh(new THREE.CylinderGeometry(.05,.05,H,12),rail); pole.position.set(sp.cx,H/2+.06,sp.cy); pole.castShadow=true; scene.add(pole); }
