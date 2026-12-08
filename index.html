@@ -695,7 +695,7 @@ document.addEventListener('wheel',e=>{ if(e.ctrlKey&&!e.target.closest(ZOOM_OK))
 document.addEventListener('keydown',e=>{ if((e.ctrlKey||e.metaKey)&&['+','=','-','0'].includes(e.key)) e.preventDefault(); });
 document.addEventListener('touchmove',e=>{ if(e.touches&&e.touches.length>1&&!e.target.closest(ZOOM_OK)) e.preventDefault(); },{passive:false});
 /* ---------- Constants ---------- */
-const APP_VERSION='2026-12-08.43';
+const APP_VERSION='2026-12-08.44';
 const SECTORS=[
   {key:'walls',label:'Plastering & wall works',color:'#a47a45'},
   {key:'electrical',label:'Electrical',color:'#d29500'},
@@ -1131,7 +1131,7 @@ function fModel(f,T,M){ const k=FK[f.kind]||{}; const w=f.w/1000, d=f.d/1000, h=
   const cyl=(rt,rb,ch,x,y,z,m,seg=24)=>{ const o=new THREE.Mesh(new THREE.CylinderGeometry(rt,rb,ch,seg),m); o.position.set(x,y,z); o.castShadow=true; o.receiveShadow=true; G.add(o); return o; };
   const legs=(tw,td,lh,m,inset=.05,r=.022)=>{ for(const sx of [-1,1]) for(const sz of [-1,1]) cyl(r,r,lh,sx*(tw/2-inset),lh/2,sz*(td/2-inset),m,10); };
   const doors=(bw,bh,bd,y0,n,m)=>{ const dw=bw/n; for(let i=0;i<n;i++){ box(dw-.006,bh-.006,.018,-bw/2+dw*(i+.5),y0+bh/2,bd/2+.009,m); box(.012,.14,.02,-bw/2+dw*(i+.5)+(i%2?-1:1)*(dw/2-.05),y0+bh*.62,bd/2+.025,M.metal); } };
-  const c=k.cat;
+  const c=k.cat==='mega'?'kitchen':k.cat;
   if(c==='kitchen'&&/^wall/.test(kk)){ box(w,h,d,0,h/2,0,M.cab); doors(w,h,d,0,w>.5?2:1,M.cabF); }
   else if(kk==='worktop'){ box(w,h,d,0,h/2,0,M.top); }
   else if(c==='kitchen'){ const pl=.1; box(w-.02,pl,d-.06,0,pl/2,-.03,M.dark); const bh=(kk==='tall600'?h:h-.04)-pl; box(w,bh,d-.02,0,pl+bh/2,0,M.cab); doors(w,bh,d-.02,pl,kk==='tall600'?1:(w>.55?2:1),M.cabF);
@@ -3073,7 +3073,7 @@ function handleElecChange(t){
 /* ---------- Furniture ---------- */
 // Standard sizes in mm (width × depth × height). elev = height of the underside off the floor. UK/EU common sizes; beds use mattress sizes.
 const FCATS=[
- {key:'kitchen',label:'Kitchen units',fill:'#d9b48f'},{key:'appl',label:'Appliances',fill:'#b9c7d1'},{key:'bath',label:'Bathroom',fill:'#9fd3df'},
+ {key:'mega',label:'Megastore kitchen (prices)',fill:'#e8cfa9'},{key:'kitchen',label:'Kitchen units',fill:'#d9b48f'},{key:'appl',label:'Appliances',fill:'#b9c7d1'},{key:'bath',label:'Bathroom',fill:'#9fd3df'},
  {key:'bed',label:'Bedroom',fill:'#d7b8e4'},{key:'living',label:'Living & dining',fill:'#f3c48c'},{key:'store',label:'Storage & shelving',fill:'#cbc49a'},
  {key:'roof',label:'Roof, yard & utility',fill:'#a9d6a3'}];
 const FCAT=Object.fromEntries(FCATS.map(c=>[c.key,c]));
@@ -3100,8 +3100,23 @@ const FURN=[
  ['roof','tank1000','Water tank 1000 L',1100,1100,1150,0,'round'],['roof','tank500','Water tank 500 L',900,900,950,0,'round'],['roof','solar','Solar water heater',2100,1100,1300],['roof','pv','PV panel',1720,1130,40,300],
  ['roof','acout','A/C outdoor unit',800,300,550],['roof','usink','Utility sink',600,500,850],['roof','otable','Outdoor table',1600,900,750],['roof','lounger','Sun lounger',2000,700,350],
  ['roof','bbq','BBQ',1200,600,1000],['roof','planter','Planter',1000,400,400],['roof','line','Clothes line (rotary)',2000,2000,1800,0,'round'],
- ['store','custom','Custom box',1000,600,900]
-].map(([cat,k,l,w,d,h,elev=0,shape='rect'])=>({cat,k,l,w,d,h,elev,shape}));
+ ['store','custom','Custom box',1000,600,900],
+ ['mega','m_enhet_base60','ENHET base 60 (door extra)',600,620,875,0,'rect',91.75,'https://www.megastore.com.mt/en_MT/p/ENHET-Base-cb-w-shelf%2C-white%2C-60x60x75-cm/1997654'],
+ ['mega','m_enhet_sink60','ENHET sink base 60 + door',600,620,875,0,'rect',84.96,'https://www.megastore.com.mt/en_MT/p/ENHET-Bc-f-sinkdoor%2C-white%2C-60x60x75-cm/2301632'],
+ ['mega','m_enhet_sinkcab60','ENHET sink base 60',600,620,875,0,'rect',67.97,'https://www.megastore.com.mt/en_MT/p/ENHET-Base-cb-f-sink%2C-white%2C-60x60x75-cm/1976044'],
+ ['mega','m_enhet_open40','ENHET open frame 40',400,600,875,0,'rect',64.48,'https://www.megastore.com.mt/en_MT/p/ENHET-Base-fr-w-shelves%2C-white%2C-40x60x75-cm/2043828'],
+ ['mega','wall_enhet40','ENHET wall cabinet 40',400,300,750,1450,'rect',53.55,'https://www.megastore.com.mt/en_MT/p/ENHET-Wall-cb-w-2-shelves%2C-white%2C-40x30x75-cm/1965208'],
+ ['mega','m_enhet_top139','ENHET worktop on legs 139',1390,635,875,0,'rect',186.38,'https://www.megastore.com.mt/en_MT/p/ENHET-Countertop-w-supp-side-panelslegs%2C-anthracitewhite-laminate%2C-139x63.5x87.5-cm/1967756'],
+ ['mega','m_knox120','KNOXHULT set 120 base',1200,610,910,0,'rect',226.57,'https://www.megastore.com.mt/en_MT/p/KNOXHULT-Kitchen%2C-dark-grey%2C-120x61x220-cm/2287742'],
+ ['mega','m_knox180','KNOXHULT set 180 base',1800,610,910,0,'rect',224.47,'https://www.megastore.com.mt/en_MT/p/KNOXHULT-Kitchen%2C-white%2C-180x61x220-cm/2293522'],
+ ['mega','m_knox220','KNOXHULT set 220 base',2200,610,910,0,'rect',350.94,'https://www.megastore.com.mt/en_MT/p/KNOXHULT-Kitchen%2C-white%2C-220x61x220-cm/2289004'],
+ ['mega','wall_knoxset120','KNOXHULT set 120 wall (incl.)',1200,310,750,1450,'rect',0,''],
+ ['mega','wall_knoxset180','KNOXHULT set 180 wall (incl.)',1800,310,750,1450,'rect',0,''],
+ ['mega','wall_knoxset220','KNOXHULT set 220 wall (incl.)',2200,310,750,1450,'rect',0,''],
+ ['mega','wall_knox60','KNOXHULT wall cabinet 60',600,310,750,1450,'rect',45.28,'https://www.megastore.com.mt/en_MT/p/KNOXHULT-Wall-cabinet-with-door%2C-white%2C-60x75-cm/2052506'],
+ ['mega','wall_knoxslide120','KNOXHULT glass wall unit 120',1200,290,375,1450,'rect',64.37,'https://www.megastore.com.mt/en_MT/p/KNOXHULT-Wall-cabinet-with-sliding-doors%2C-white%2C-120x29x37.5-cm/2293526'],
+ ['mega','m_knoxtall60','KNOXHULT tall cabinet 60',600,310,2280,0,'rect',142.62,'https://www.megastore.com.mt/en_MT/p/KNOXHULT-High-cabinet-with-doors%2C-white%2C-60x31x228-cm/2288470']
+].map(([cat,k,l,w,d,h,elev=0,shape='rect',price=null,url=''])=>({cat,k,l,w,d,h,elev,shape,price,url}));
 const FK=Object.fromEntries(FURN.map(f=>[f.k,f]));
 const furnList=()=>Object.entries(S.furniture).map(([id,f])=>({id,...f}));
 const fFill=f=>FCAT[(FK[f.kind]||{}).cat||'store']?.fill||'#ccc';
@@ -3137,7 +3152,7 @@ function furnEditor(f){ const k=FK[f.kind]||{};
    <span class="muted" style="font-size:11.5px">Drag to move; edges snap to walls. Press R to rotate, Delete to remove.</span>
    <div style="display:flex;justify-content:space-between"><button class="btn small" type="button" id="fuClose">Done</button><button class="btn small danger" type="button" id="fuDel">Delete</button></div></div>`; }
 function furnLibrary(){ const q=(UI.furnQ||'').toLowerCase(); return `<div class="flib"><input class="inp" id="furnQ" type="search" placeholder="Search furniture" value="${esc(UI.furnQ||'')}" aria-label="Search furniture">
-  ${FCATS.map(c=>{ const l=FURN.filter(f=>f.cat===c.key&&(!q||f.l.toLowerCase().includes(q))); if(!l.length) return ''; return `<div class="tool-h">${c.label}</div>`+l.map(f=>`<button type="button" class="fitem" data-fkind="${f.k}" aria-pressed="${UI.furnKind===f.k}"><i style="background:${c.fill}"></i><span>${esc(f.l)}</span><span class="mono">${f.w}×${f.d}</span></button>`).join(''); }).join('')}</div>`; }
+  ${FCATS.map(c=>{ const l=FURN.filter(f=>f.cat===c.key&&(!q||f.l.toLowerCase().includes(q))); if(!l.length) return ''; return `<div class="tool-h">${c.label}</div>`+l.map(f=>`<button type="button" class="fitem" data-fkind="${f.k}" aria-pressed="${UI.furnKind===f.k}"><i style="background:${c.fill}"></i><span>${esc(f.l)}</span><span class="mono">${f.price?'€'+f.price.toFixed(2):f.w+'×'+f.d}</span></button>`).join(''); }).join('')}</div>`; }
 function rotFurn(id,deg){ const f=clone(S.furniture[id]); if(!f) return; f.rot=(((+f.rot||0)+deg)%360+360)%360; store.put('furniture',id,snapFurn(f)); }
 function delFurn(id){ store.del('furniture',id); if(UI.furnSel===id) UI.furnSel=null; }
 document.addEventListener('keydown',e=>{ if(UI.view!=='plans'||!UI.furnSel||!S.furniture[UI.furnSel]) return; const a=document.activeElement; if(a&&(a.tagName==='INPUT'||a.tagName==='TEXTAREA'||a.tagName==='SELECT')) return; if(document.querySelector('.overlay')) return;
@@ -3148,8 +3163,9 @@ function handleFurnClick(t){
   if(t.closest('#fuClose')){ UI.selExpanded=false; renderPlans(); return true; }
   if(t.closest('#fuDel')&&UI.furnSel){ delFurn(UI.furnSel); return true; }
   if(t.closest('#fuDup')&&UI.furnSel){ const f=clone(S.furniture[UI.furnSel]); const [hx]=fHalf(f); f.x=Math.round((f.x+hx*2+.05)*100)/100; delete f.itemId; const id=uid('f'); UI.furnSel=id; store.put('furniture',id,f); return true; }
-  if(t.closest('#fuBudget')&&UI.furnSel){ const f=clone(S.furniture[UI.furnSel]); const k=FK[f.kind]||{}; const cat={kitchen:'kitchen',appl:'appliances',bath:'plumbing',bed:'furniture',living:'furniture',store:'furniture',roof:'other'}[k.cat]||'furniture'; const iid=uid('i');
-    store.put('items',iid,{name:f.label||k.l||'Item',category:cat,roomId:f.roomId,qty:1,status:'idea',estimate:'',notes:`${f.w} × ${f.d} × ${f.h} mm`,quotes:[],chosen:'',created:Date.now()}); f.itemId=iid; store.put('furniture',UI.furnSel,f); toast('Added to the Budget. Log quotes for it there.'); return true; }
+  if(t.closest('#fuBudget')&&UI.furnSel){ const f=clone(S.furniture[UI.furnSel]); const k=FK[f.kind]||{}; const cat={kitchen:'kitchen',mega:'kitchen',appl:'appliances',bath:'plumbing',bed:'furniture',living:'furniture',store:'furniture',roof:'other'}[k.cat]||'furniture'; const iid=uid('i');
+    const q=k.price?[{id:uid('q'),supplier:'Megastore',price:String(k.price),url:k.url||'',note:k.l,size:`${f.w} × ${f.d} × ${f.h} mm`,date:todayISO()}]:[];
+    store.put('items',iid,{name:f.label||k.l||'Item',category:cat,roomId:f.roomId,qty:1,status:k.price?'quoted':'idea',estimate:'',notes:`${f.w} × ${f.d} × ${f.h} mm`,quotes:q,chosen:q[0]?q[0].id:'',created:Date.now()}); f.itemId=iid; store.put('furniture',UI.furnSel,f); toast('Added to the Budget. Log quotes for it there.'); return true; }
   return false;
 }
 function handleFurnChange(t){
