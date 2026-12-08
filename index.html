@@ -695,7 +695,7 @@ document.addEventListener('wheel',e=>{ if(e.ctrlKey&&!e.target.closest(ZOOM_OK))
 document.addEventListener('keydown',e=>{ if((e.ctrlKey||e.metaKey)&&['+','=','-','0'].includes(e.key)) e.preventDefault(); });
 document.addEventListener('touchmove',e=>{ if(e.touches&&e.touches.length>1&&!e.target.closest(ZOOM_OK)) e.preventDefault(); },{passive:false});
 /* ---------- Constants ---------- */
-const APP_VERSION='2026-12-08.44';
+const APP_VERSION='2026-12-08.45';
 const SECTORS=[
   {key:'walls',label:'Plastering & wall works',color:'#a47a45'},
   {key:'electrical',label:'Electrical',color:'#d29500'},
@@ -1126,12 +1126,12 @@ function plasterTex(){ return texFrom((g,S)=>{ g.fillStyle='#fff'; g.fillRect(0,
 function curtainTex(){ return texFrom((g,S)=>{ for(let x=0;x<S;x++){ const v=200+40*Math.sin(x/S*Math.PI*12); g.fillStyle=`rgb(${v},${v},${v})`; g.fillRect(x,0,1,S); } }); }
 function fabricTex(){ return texFrom((g,S)=>{ g.fillStyle='#fff'; g.fillRect(0,0,S,S); for(let i=0;i<5000;i++){ g.fillStyle=`rgba(0,0,0,${Math.random()*.06})`; g.fillRect(Math.random()*S,Math.random()*S,1,1); } },128); }
 // furniture models: local origin = centre on the floor, x = width, z = depth (front = +z)
-function fModel(f,T,M){ const k=FK[f.kind]||{}; const w=f.w/1000, d=f.d/1000, h=Math.max(.02,f.h/1000); const G=new THREE.Group(); const kk=f.kind||'';
+function fModel(f,T,M){ const k=FK[f.kind]||{}; const w=f.w/1000, d=f.d/1000, h=Math.max(.02,f.h/1000); const G=new THREE.Group(); let kk=f.kind||'';
   const box=(bw,bh,bd,x,y,z,m)=>{ const o=new THREE.Mesh(new THREE.BoxGeometry(bw,bh,bd),m); o.position.set(x,y,z); o.castShadow=true; o.receiveShadow=true; G.add(o); return o; };
   const cyl=(rt,rb,ch,x,y,z,m,seg=24)=>{ const o=new THREE.Mesh(new THREE.CylinderGeometry(rt,rb,ch,seg),m); o.position.set(x,y,z); o.castShadow=true; o.receiveShadow=true; G.add(o); return o; };
   const legs=(tw,td,lh,m,inset=.05,r=.022)=>{ for(const sx of [-1,1]) for(const sz of [-1,1]) cyl(r,r,lh,sx*(tw/2-inset),lh/2,sz*(td/2-inset),m,10); };
   const doors=(bw,bh,bd,y0,n,m)=>{ const dw=bw/n; for(let i=0;i<n;i++){ box(dw-.006,bh-.006,.018,-bw/2+dw*(i+.5),y0+bh/2,bd/2+.009,m); box(.012,.14,.02,-bw/2+dw*(i+.5)+(i%2?-1:1)*(dw/2-.05),y0+bh*.62,bd/2+.025,M.metal); } };
-  const c=k.cat==='mega'?'kitchen':k.cat;
+  const MAL={m_enhet_oven60:'range',m_lagan_dw60:'dw',m_lagan_ff:'ff'}; if(MAL[kk]) kk=MAL[kk]; const c=MAL[f.kind]?'appl':k.cat==='mega'?'kitchen':k.cat;
   if(c==='kitchen'&&/^wall/.test(kk)){ box(w,h,d,0,h/2,0,M.cab); doors(w,h,d,0,w>.5?2:1,M.cabF); }
   else if(kk==='worktop'){ box(w,h,d,0,h/2,0,M.top); }
   else if(c==='kitchen'){ const pl=.1; box(w-.02,pl,d-.06,0,pl/2,-.03,M.dark); const bh=(kk==='tall600'?h:h-.04)-pl; box(w,bh,d-.02,0,pl+bh/2,0,M.cab); doors(w,bh,d-.02,pl,kk==='tall600'?1:(w>.55?2:1),M.cabF);
@@ -3116,6 +3116,10 @@ const FURN=[
  ['mega','wall_knox60','KNOXHULT wall cabinet 60',600,310,750,1450,'rect',45.28,'https://www.megastore.com.mt/en_MT/p/KNOXHULT-Wall-cabinet-with-door%2C-white%2C-60x75-cm/2052506'],
  ['mega','wall_knoxslide120','KNOXHULT glass wall unit 120',1200,290,375,1450,'rect',64.37,'https://www.megastore.com.mt/en_MT/p/KNOXHULT-Wall-cabinet-with-sliding-doors%2C-white%2C-120x29x37.5-cm/2293526'],
  ['mega','m_knoxtall60','KNOXHULT tall cabinet 60',600,310,2280,0,'rect',142.62,'https://www.megastore.com.mt/en_MT/p/KNOXHULT-High-cabinet-with-doors%2C-white%2C-60x31x228-cm/2288470']
+ ,['mega','m_enhet_drawer60','ENHET 3-drawer base 60',600,620,875,0,'rect',null,''],
+ ['mega','m_enhet_oven60','ENHET oven cabinet 60 + LAGAN oven',600,620,875,0,'rect',271.81,'https://www.megastore.com.mt/en_MT/p/LAGAN-Oven%2C-white/2059736'],
+ ['mega','m_lagan_dw60','LAGAN integrated dishwasher 60',600,620,875,0,'rect',441.1,'https://www.megastore.com.mt/en_MT/c/Dishwashers/2026/1/default/5/f_availability_10/1/f_availability_2/1'],
+ ['mega','m_lagan_ff','LAGAN fridge/freezer 197/65 l',547,568,1773,0,'rect',518.7,'https://www.megastore.com.mt/en_MT/c/Home-electronics/1685/1/default/2/f_availability_10/1/f_availability_2/1/width/195/profile/50/diameter/15?per_page=50']
 ].map(([cat,k,l,w,d,h,elev=0,shape='rect',price=null,url=''])=>({cat,k,l,w,d,h,elev,shape,price,url}));
 const FK=Object.fromEntries(FURN.map(f=>[f.k,f]));
 const furnList=()=>Object.entries(S.furniture).map(([id,f])=>({id,...f}));
