@@ -716,7 +716,7 @@ document.addEventListener('wheel',e=>{ if(e.ctrlKey&&!e.target.closest(ZOOM_OK))
 document.addEventListener('keydown',e=>{ if((e.ctrlKey||e.metaKey)&&['+','=','-','0'].includes(e.key)) e.preventDefault(); });
 document.addEventListener('touchmove',e=>{ if(e.touches&&e.touches.length>1&&!e.target.closest(ZOOM_OK)) e.preventDefault(); },{passive:false});
 /* ---------- Constants ---------- */
-const APP_VERSION='2026-12-08.58';
+const APP_VERSION='2026-12-08.59';
 const SECTORS=[
   {key:'walls',label:'Plastering & wall works',color:'#a47a45'},
   {key:'electrical',label:'Electrical',color:'#d29500'},
@@ -1350,26 +1350,33 @@ function buildWalk(){
       g.position.set(fx,yy,fz); g.rotation.y=Math.atan2(e.n[0],e.n[1]); scene.add(g); } }
   // camera
   const cam=new THREE.PerspectiveCamera(walk?68:38,1,.05,400); const C=WK.cam=WK.cam||{};
-  const inside=(x,z)=>{ for(const r of rs){ const P=roomPoly(r); if(isWell(r)&&inPoly(x,z,P)) return false; } for(const r of rs){ const P=roomPoly(r); if(inPoly(x,z,P)){ // keep 0.2 m off walls
-        let ok=true; for(const e of roomEdges(r)){ if(((r.wtype||{})[e.k])==='open') continue; const dd=(x-e.a[0])*e.n[0]+(z-e.a[1])*e.n[1]; const s=(x-e.a[0])*e.d[0]+(z-e.a[1])*e.d[1]; if(dd<.2&&s>-.01&&s<e.L+.01){ ok=false; break; } } if(ok) return true; } }
+  // the top of the stairs from the floor below, seen from this floor (heights are negative: below this floor)
+  const downSteps=rs.filter(isWell).flatMap(r=>stairsBelow(r).map(p=>({...p,z1:p.z1-(p.below+SLAB)})));
+  const downAt=(x,z)=>{ let best=null; for(const s of downSteps){ const dx=x-s.x, dy=z-s.y, c=Math.cos(s.ang), sn=Math.sin(s.ang), u=dx*c+dy*sn, v=-dx*sn+dy*c; if(Math.abs(u)<=s.t/2+.02&&Math.abs(v)<=s.w/2&&(best==null||s.z1>best)) best=s.z1; } return best; };
+  const hAt=(x,z)=>{ const d=downAt(x,z); return d!=null?d:stepAt(allSteps,x,z); };
+  const inside=(x,z)=>{ if(downAt(x,z)!=null) return true; for(const r of rs){ const P=roomPoly(r); if(isWell(r)&&inPoly(x,z,P)) return false; } for(const r of rs){ const P=roomPoly(r); if(inPoly(x,z,P)){ // keep 0.2 m off walls
+        let ok=true; for(const e of roomEdges(r)){ const wk=(r.wtype||{})[e.k]; if(wk==='open') continue; if(wk==='railing'){ const sp=(x-e.a[0])*e.d[0]+(z-e.a[1])*e.d[1]; if(railGaps(lv,e).some(g=>sp>=g.s0-.05&&sp<=g.s1+.05)) continue; } const dd=(x-e.a[0])*e.n[0]+(z-e.a[1])*e.n[1]; const s=(x-e.a[0])*e.d[0]+(z-e.a[1])*e.d[1]; if(dd<.2&&s>-.01&&s<e.L+.01){ ok=false; break; } } if(ok) return true; } }
       for(const o of ops){ if(o.type==='window') continue; const L=Math.hypot(o.p1[0]-o.p0[0],o.p1[1]-o.p0[1]); const s=((x-o.p0[0])*(o.p1[0]-o.p0[0])+(z-o.p0[1])*(o.p1[1]-o.p0[1]))/(L*L); const dd=Math.abs((x-o.p0[0])*o.n[0]+(z-o.p0[1])*o.n[1]); if(s>.08&&s<.92&&dd<.75) return true; } return false; };
   const roomView=(id)=>{ const r=S.rooms[id]; if(!r) return; const P=roomPoly(r); const c=polyCentroid(P); let best=P[0], bd=-1; for(const v of P){ const d=Math.hypot(v[0]-c[0],v[1]-c[1]); if(d>bd){ bd=d; best=v; } }
     const st=stairSteps(r,H); const cands=[...P].sort((u,v)=>Math.hypot(v[0]-c[0],v[1]-c[1])-Math.hypot(u[0]-c[0],u[1]-c[1])); let px=c[0], pz=c[1], dx=0, dz=-1; for(const v of cands){ const ex=c[0]-v[0], ez=c[1]-v[1], L=Math.hypot(ex,ez)||1; const qx=v[0]+ex/L*.55, qz=v[1]+ez/L*.55; if(inside(qx,qz)&&!stepAt(st,qx,qz)){ px=qx; pz=qz; dx=ex; dz=ez; break; } } if(!dx&&!dz){ dx=c[0]-best[0]; dz=c[1]-best[1]; }
     if(walk){ C.wx=px; C.wz=pz; C.ez=0; C.yaw=Math.atan2(-(dx),-(dz)); C.pitch=-.08; } else { C.tx=c[0]; C.tz=c[1]; C.ty=.6; C.r=Math.max(4,Math.hypot(r.w,r.d)*1.6); } C.lv=lv; C.mode=WK.mode; };
   const reset=()=>{ const hr=host.getBoundingClientRect(); const asp=hr.width&&hr.height?hr.width/hr.height:1.5; if(walk){ const r=rs.find(r=>!r.outdoor)||rs[0]; if(r) roomView(r.id); else { C.wx=cx; C.wz=cz; C.yaw=0; C.pitch=0; } } else { C.th=Math.PI*.78; C.ph=Math.PI*.3; C.r=(span*1.75+H)*(asp<1.2?1.2/asp:1); C.tx=cx; C.ty=H*.3; C.tz=cz; } C.lv=lv; C.mode=WK.mode; };
   if(C.lv!==lv||C.mode!==WK.mode||(walk&&C.wx==null)||(!walk&&C.r==null)) reset();
-  const place=()=>{ if(walk){ cam.position.set(C.wx,Math.min(1.6+(C.ez||0),H-.25),C.wz); C.pitch=Math.max(-1.2,Math.min(1.2,C.pitch)); const d=new THREE.Vector3(-Math.sin(C.yaw)*Math.cos(C.pitch),Math.sin(C.pitch),-Math.cos(C.yaw)*Math.cos(C.pitch)); cam.lookAt(cam.position.clone().add(d)); }
+  const place=()=>{ if(walk){ cam.position.set(C.wx,(C.ez||0)>.05?1.6+C.ez:Math.min(1.6+(C.ez||0),H-.25),C.wz); C.pitch=Math.max(-1.2,Math.min(1.2,C.pitch)); const d=new THREE.Vector3(-Math.sin(C.yaw)*Math.cos(C.pitch),Math.sin(C.pitch),-Math.cos(C.yaw)*Math.cos(C.pitch)); cam.lookAt(cam.position.clone().add(d)); }
     else { C.ph=Math.max(.08,Math.min(Math.PI/2-.04,C.ph)); C.r=Math.max(2,Math.min(span*6,C.r)); cam.position.set(C.tx+C.r*Math.sin(C.ph)*Math.sin(C.th),C.ty+C.r*Math.cos(C.ph),C.tz+C.r*Math.sin(C.ph)*Math.cos(C.th)); cam.lookAt(C.tx,C.ty,C.tz); } };
   let dirty=true; const draw=()=>{ dirty=true; };
   const size=()=>{ const r=host.getBoundingClientRect(); if(!r.width) return; renderer.setSize(r.width,r.height,false); renderer.domElement.style.width=r.width+'px'; renderer.domElement.style.height=r.height+'px'; cam.aspect=r.width/r.height; cam.updateProjectionMatrix(); draw(); };
   const ro=new ResizeObserver(size); ro.observe(host); size();
   // movement (joystick + keys)
-  const mv={x:0,y:0}; const keys={}; let last=performance.now();
+  const mv={x:0,y:0}; const keys=(window._wkKeys=window._wkKeys||{}); let last=performance.now();
   const step=dt=>{ if(!walk) return; let fx=mv.y+((keys.KeyW||keys.ArrowUp)?1:0)-((keys.KeyS||keys.ArrowDown)?1:0), sx=mv.x+((keys.KeyD||keys.ArrowRight)?1:0)-((keys.KeyA||keys.ArrowLeft)?1:0);
     if(keys.KeyQ) { C.yaw+=dt*1.6; dirty=true; } if(keys.KeyE){ C.yaw-=dt*1.6; dirty=true; }
     if(!fx&&!sx) return; const sp=1.5*dt; const dx=(-Math.sin(C.yaw)*fx+Math.cos(C.yaw)*sx)*sp, dz=(-Math.cos(C.yaw)*fx-Math.sin(C.yaw)*sx)*sp;
-    const can=(x,z)=>{ if(!inside(x,z)) return false; const sz=stepAt(allSteps,x,z), ez=C.ez||0; return sz-ez<=.36||sz-ez>=1.95; };
-    const go=(x,z)=>{ const sz=stepAt(allSteps,x,z), ez=C.ez||0; C.ez=sz-ez<=.36?sz:ez; C.wx=x; C.wz=z; };
+    const can=(x,z)=>{ if(!inside(x,z)) return false; const sz=hAt(x,z), ez=C.ez||0; return sz-ez<=.36||sz-ez>=1.95; };
+    const go=(x,z)=>{ const sz=hAt(x,z), ez=C.ez||0; C.ez=sz-ez<=.36?sz:ez; C.wx=x; C.wz=z;
+      // carry on up or down the stairs onto the next floor
+      if(C.ez>=H+SLAB-.3&&roomList().some(o=>o.level===lv+1&&isWell(o)&&inPoly(x,z,roomPoly(o)))){ C.ez-=H+SLAB; C.lv=lv+1; WK.level=lv+1; setTimeout(()=>{ wkSave(); renderWalk(); },0); }
+      else if(C.ez<-.5&&lv>0){ const Hb=+(S.meta.heights||[])[lv-1]||2.7; C.ez+=Hb+SLAB; C.lv=lv-1; WK.level=lv-1; setTimeout(()=>{ wkSave(); renderWalk(); },0); } };
     if(can(C.wx+dx,C.wz+dz)) go(C.wx+dx,C.wz+dz); else if(can(C.wx+dx,C.wz)) go(C.wx+dx,C.wz); else if(can(C.wx,C.wz+dz)) go(C.wx,C.wz+dz); dirty=true; };
   const loop=t=>{ const dt=Math.min(.05,(t-last)/1000); last=t; step(dt); if(dirty){ dirty=false; place(); renderer.render(scene,cam); } W3.loop=requestAnimationFrame(loop); };
   const kd=e=>{ if(/input|select|textarea/i.test(e.target.tagName)) return; keys[e.code]=true; }, ku=e=>{ keys[e.code]=false; };
