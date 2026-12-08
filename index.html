@@ -534,6 +534,7 @@ details.bgrp>summary i{font-style:normal;font-weight:500;font-size:12px}
 .pill.quoted{background:var(--accent-soft);color:var(--accent)}
 .pill.ordered{background:color-mix(in srgb,var(--warn) 18%,transparent);color:var(--warn)}
 .pill.paid,.pill.delivered{background:color-mix(in srgb,var(--good) 18%,transparent);color:var(--good)}
+.bhide{display:flex;align-items:center;gap:8px;font-size:13px;margin:2px 0 10px;cursor:pointer}.bhide input{width:auto}.bhide .muted{font-size:12px}
 .quotes{display:flex;flex-direction:column;gap:8px}
 .qlink{display:flex;gap:6px;margin-bottom:6px}.qlink .inp{flex:1;min-width:0}
 .qopen{font-weight:600}
@@ -714,7 +715,7 @@ document.addEventListener('wheel',e=>{ if(e.ctrlKey&&!e.target.closest(ZOOM_OK))
 document.addEventListener('keydown',e=>{ if((e.ctrlKey||e.metaKey)&&['+','=','-','0'].includes(e.key)) e.preventDefault(); });
 document.addEventListener('touchmove',e=>{ if(e.touches&&e.touches.length>1&&!e.target.closest(ZOOM_OK)) e.preventDefault(); },{passive:false});
 /* ---------- Constants ---------- */
-const APP_VERSION='2026-12-08.52';
+const APP_VERSION='2026-12-08.53';
 const SECTORS=[
   {key:'walls',label:'Plastering & wall works',color:'#a47a45'},
   {key:'electrical',label:'Electrical',color:'#d29500'},
@@ -821,7 +822,7 @@ const S={rooms:{},tasks:{},points:{},items:{},boards:{},circuits:{},furniture:{}
 const UI={view:'house',level:'all',layer:'progress',full:false,spin:-32,tilt:52,zoom:null,room:null,roomTab:'tasks',editRoom:null,
   tf:{sectors:[],room:'',q:''},hiddenCircs:{},planByCirc:true,planHeights:true,lastVariant:{},planLevel:0,tool:'select',planSel:null,planLayers:{walls:true,electrical:true,plumbing:true,furniture:true},
   dump:{text:'',rows:null,busy:false,summary:''},tl:{proposal:null,busy:false,note:''},advice:{text:'',busy:false},showAllDone:false,
-  dim:'3d',setupLevel:0,setupSel:null,csv:{text:'',prune:false,msg:''},bf:{cat:'',q:'',room:''},
+  dim:'3d',setupLevel:0,setupSel:null,csv:{text:'',prune:false,msg:''},bf:{cat:'',q:'',room:'',hide:(()=>{try{return localStorage.getItem('hh_hideBought')==='1'}catch(_){return false}})()},
   exp:{disc:{arch:true,elec:true,db:true,plumb:true,walls:false},levels:[true,true,true],busy:false}};
 let CAP={sample:null,dictation:null,assets:null,downloads:null};
 const itemList=()=>Object.entries(S.items).map(([id,t])=>({id,...t}));
@@ -2353,7 +2354,8 @@ function unitPrice(it){ const qs=(it.quotes||[]).filter(q=>q.price!==''&&q.price
 function lineTotal(it){ const u=unitPrice(it); return u==null?null:u*(+it.qty||1); }
 function renderBudget(){
   const all=itemList(); const f=UI.bf; const q=f.q.trim().toLowerCase();
-  const list=all.filter(i=>(!f.cat||i.category===f.cat)&&(!f.room||i.roomId===f.room)&&(!q||(i.name+' '+(i.notes||'')+' '+(i.quotes||[]).map(x=>x.supplier).join(' ')).toLowerCase().includes(q)));
+  const BOUGHT=['ordered','paid','delivered']; const nBought=all.filter(i=>BOUGHT.includes(i.status)).length;
+  const list=all.filter(i=>(!f.hide||!BOUGHT.includes(i.status))&&(!f.cat||i.category===f.cat)&&(!f.room||i.roomId===f.room)&&(!q||(i.name+' '+(i.notes||'')+' '+(i.quotes||[]).map(x=>x.supplier).join(' ')).toLowerCase().includes(q)));
   const sum=arr=>arr.reduce((a,i)=>a+(lineTotal(i)||0),0);
   const planned=sum(all), committed=sum(all.filter(i=>i.status==='ordered')), paid=sum(all.filter(i=>['paid','delivered'].includes(i.status)));
   const unpriced=all.filter(i=>lineTotal(i)==null).length;
@@ -2374,6 +2376,7 @@ function renderBudget(){
    <div class="bchips"><button type="button" data-bcat="" aria-pressed="${!f.cat}">All</button>${byCat.map(c=>`<button type="button" data-bcat="${c.key}" aria-pressed="${f.cat===c.key}">${esc(c.label)} <span class="num">${eur(c.t)}</span></button>`).join('')}</div>
    <div class="bfilt"><input class="inp" id="bq" type="search" placeholder="Search items or suppliers" value="${esc(f.q)}" aria-label="Search items">
      <select class="inp" id="broom" aria-label="Room"><option value="">All rooms</option>${roomList().map(r=>`<option value="${r.id}" ${f.room===r.id?'selected':''}>${esc(r.name)}</option>`).join('')}</select></div>
+   ${nBought?`<label class="bhide"><input type="checkbox" id="bhide" ${f.hide?'checked':''}> Hide bought items <span class="muted">(ordered, paid, delivered${f.hide?` · ${nBought} hidden`:''})</span></label>`:''}
    ${list.length?body:`<div class="empty bempty">${all.length?'No items match these filters.':'Nothing here yet. Add the things you want to buy, such as the kitchen, appliances, light fittings or plaster, then log each quote you get and where it is from.'}</div>`}
   </div>`;
 }
@@ -2662,6 +2665,7 @@ function handleExtraChange(t){
   if(t.id==='ptH'&&UI.planSel){ const pt=clone(S.points[UI.planSel]); pt.height=t.value===''?'':Math.max(0,Number(t.value)); savePoint(UI.planSel,pt); return true; }
 
   if(t.id==='broom'){ UI.bf.room=t.value; renderBudget(); return true; }
+  if(t.id==='bhide'){ UI.bf.hide=t.checked; try{ localStorage.setItem('hh_hideBought',t.checked?'1':'0'); }catch(_){} renderBudget(); return true; }
   if(t.dataset.expd){ UI.exp.disc[t.dataset.expd]=t.checked; return true; }
   if(t.dataset.expl!=null){ UI.exp.levels[Number(t.dataset.expl)]=t.checked; return true; }
   if(t.id==='suName'){ saveMeta({name:t.value.trim()||'My house'}); return true; }
