@@ -719,7 +719,7 @@ document.addEventListener('wheel',e=>{ if(e.ctrlKey&&!e.target.closest(ZOOM_OK))
 document.addEventListener('keydown',e=>{ if((e.ctrlKey||e.metaKey)&&['+','=','-','0'].includes(e.key)) e.preventDefault(); });
 document.addEventListener('touchmove',e=>{ if(e.touches&&e.touches.length>1&&!e.target.closest(ZOOM_OK)) e.preventDefault(); },{passive:false});
 /* ---------- Constants ---------- */
-const APP_VERSION='2026-12-08.72';
+const APP_VERSION='2026-12-08.73';
 const SECTORS=[
   {key:'walls',label:'Plastering & wall works',color:'#a47a45'},
   {key:'electrical',label:'Electrical',color:'#d29500'},
@@ -1266,6 +1266,10 @@ function buildWalk(){
     const geo=new THREE.ExtrudeGeometry(sh,{depth:.06+Math.max(0,fz),bevelEnabled:false}); geo.rotateX(Math.PI/2); if(fz) geo.translate(0,fz,0);
     const uv=geo.attributes.uv, pos=geo.attributes.position; for(let i=0;i<uv.count;i++) uv.setXY(i,pos.getX(i)/TEXM[k],pos.getZ(i)/TEXM[k]);
     if(!isWell(r)){ const m=new THREE.Mesh(geo,mat({map:tex,roughness:k==='wood'?.55:.35})); m.receiveShadow=true; m.userData.room=r.id; scene.add(m); floors.push(m); }
+    if(walk&&!r.outdoor&&wellAbove(r)){ /* ceiling everywhere except the stairwell opening above */ const A=polyBox(roomPoly(r)); let parts=[A];
+      for(const up of roomList().filter(o=>o.level===r.level+1&&isWell(o)&&boxOverlap(o,r))){ const B=polyBox(roomPoly(up)); const nx=[]; for(const R of parts){ const x0=Math.max(R.x,B.x), x1=Math.min(R.x+R.w,B.x+B.w), y0=Math.max(R.y,B.y), y1=Math.min(R.y+R.d,B.y+B.d); if(x1<=x0||y1<=y0){ nx.push(R); continue; }
+        if(y0>R.y) nx.push({x:R.x,y:R.y,w:R.w,d:y0-R.y}); if(y1<R.y+R.d) nx.push({x:R.x,y:y1,w:R.w,d:R.y+R.d-y1}); if(x0>R.x) nx.push({x:R.x,y:y0,w:x0-R.x,d:y1-y0}); if(x1<R.x+R.w) nx.push({x:x1,y:y0,w:R.x+R.w-x1,d:y1-y0}); } parts=nx; }
+      for(const R of parts){ if(R.w<.01||R.d<.01) continue; const pg=new THREE.PlaneGeometry(R.w,R.d); pg.rotateX(Math.PI/2); const m=new THREE.Mesh(pg,ceil); m.position.set(R.x+R.w/2,H,R.y+R.d/2); scene.add(m); } }
     if(walk&&!r.outdoor&&!wellAbove(r)){ const cg=new THREE.ShapeGeometry(sh); cg.rotateX(Math.PI/2); cg.translate(0,H,0); const cp=cg.attributes.position; for(let i=0;i<cp.count;i++) cp.setY(i,ceilAt(r,cp.getX(i),cp.getZ(i)));
       if(r.ceilKind==='sheet'){ const cu=cg.attributes.uv; for(let i=0;i<cu.count;i++) cu.setXY(i,cp.getX(i)/.5,cp.getZ(i)/.5); }
       cg.computeVertexNormals(); if(r.ceilKind==='sheet'&&!isPoly(r)){ const h0=ceilAt(r,r.x,r.y), h1=ceilAt(r,r.x,r.y+r.d); const Ls=Math.hypot(r.d,h1-h0); const pm=new THREE.Mesh(new THREE.BoxGeometry(r.w+.04,.1,Ls+.04),sheetMat); pm.position.set(r.x+r.w/2,(h0+h1)/2+.05,r.y+r.d/2); pm.rotation.x=Math.atan2(h0-h1,r.d); pm.castShadow=true; scene.add(pm); } else { const cm=new THREE.Mesh(cg,r.ceilKind==='sheet'?sheetMat:ceil); scene.add(cm); }
