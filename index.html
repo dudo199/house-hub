@@ -716,7 +716,7 @@ document.addEventListener('wheel',e=>{ if(e.ctrlKey&&!e.target.closest(ZOOM_OK))
 document.addEventListener('keydown',e=>{ if((e.ctrlKey||e.metaKey)&&['+','=','-','0'].includes(e.key)) e.preventDefault(); });
 document.addEventListener('touchmove',e=>{ if(e.touches&&e.touches.length>1&&!e.target.closest(ZOOM_OK)) e.preventDefault(); },{passive:false});
 /* ---------- Constants ---------- */
-const APP_VERSION='2026-12-08.64';
+const APP_VERSION='2026-12-08.65';
 const SECTORS=[
   {key:'walls',label:'Plastering & wall works',color:'#a47a45'},
   {key:'electrical',label:'Electrical',color:'#d29500'},
@@ -2282,7 +2282,7 @@ function renderSetup(){
    <section style="border-top:1px solid var(--line);padding-top:14px"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn primary" type="button" id="suDone">${m.setupDone?'Done, back to house':'Finish setup'}</button>${m.setupDone?'<span class="okline">Setup complete. Changes save as you make them.</span>':'<span class="muted" style="font-size:12.5px">Changes save as you make them.</span>'}</div></section>
   </div>
   <div class="preview"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><h2>${LEVELS[lv]} · live preview <button class="btn small" type="button" data-undo style="margin-left:6px">↶ Undo</button> <span style="display:inline-flex;gap:4px;margin-left:4px"><button class="btn small" type="button" id="suZin" aria-label="Zoom in">＋</button><button class="btn small" type="button" id="suZout" aria-label="Zoom out">−</button><button class="btn small ghost" type="button" id="suZ0">Fit</button></span></h2><span class="muted" style="font-size:12px">Dashed outline = house footprint · click a room to edit its doors and windows</span></div>
-   <svg id="setupSvg" viewBox="${vb.join(' ')}" role="img" aria-label="${LEVELS[lv]} preview" style="touch-action:none">${planG(lv,{fill:'plain',dims:true,click:'srm',sel:UI.setupSel})}${sel&&UI.setupUnlocked?roomPoly(sel).map((p,i)=>`<g class="ptc" data-ax="${p[0]}" data-ay="${p[1]}"><circle data-scorner="${i}" cx="${p[0]}" cy="${p[1]}" r=".2" fill="var(--accent)" stroke="var(--panel)" stroke-width=".05" style="cursor:move"><title>Corner ${i+1}: drag to move</title></circle><text x="${p[0]}" y="${p[1]+.007}" font-size=".18" font-weight="700" text-anchor="middle" dominant-baseline="middle" fill="var(--accent-ink)" pointer-events="none">${i+1}</text></g>`).join(''):''}</svg>
+   <svg id="setupSvg" viewBox="${vb.join(' ')}" role="img" aria-label="${LEVELS[lv]} preview" style="touch-action:none"><g id="suPlanG">${planG(lv,{fill:'plain',dims:true,click:'srm',sel:UI.setupSel})}</g>${sel&&UI.setupUnlocked?roomPoly(sel).map((p,i)=>`<g class="ptc" data-ax="${p[0]}" data-ay="${p[1]}"><circle data-scorner="${i}" cx="${p[0]}" cy="${p[1]}" r=".2" fill="var(--accent)" stroke="var(--panel)" stroke-width=".05" style="cursor:move"><title>Corner ${i+1}: drag to move</title></circle><text x="${p[0]}" y="${p[1]+.007}" font-size=".18" font-weight="700" text-anchor="middle" dominant-baseline="middle" fill="var(--accent-ink)" pointer-events="none">${i+1}</text></g>`).join(''):''}</svg>
    <p class="muted" style="margin:0;font-size:12.5px">Pinch, scroll or double-tap to zoom; drag an empty spot (or use two fingers) to move around. When zoomed in, moves go in 1 cm steps and snapping gets finer. Drag a room to move it. Select it and drag its numbered corners to match the real shape; corners snap to other rooms' corners. Edges snap to neighbouring rooms and the footprint. Rename a room in the table on the left to change what it is.</p></div></section>`;
   bindSetupPlan();
 }
@@ -3728,6 +3728,9 @@ document.addEventListener('click',e=>{ if(UI.view!=='walk') return; const t=e.ta
   const rm=t.closest('[data-wroom]'); if(rm&&W3){ W3.roomView(rm.dataset.wroom); document.querySelectorAll('[data-wroom]').forEach(b=>b.setAttribute('aria-pressed',String(b===rm))); return; }
 });
 document.addEventListener('change',e=>{ const t=e.target; if(t.dataset&&t.dataset.fin){ const r=clone(S.rooms[t.dataset.fin]); r.finish={...(r.finish||{}),[t.dataset.fk]:t.value}; saveRoom(t.dataset.fin,r); } });
+// live preview while typing door / window / opening sizes (saved when the field is left)
+document.addEventListener('input',e=>{ const t=e.target; if(!t.dataset||t.dataset.of==null||!UI.setupSel||!S.rooms[UI.setupSel]) return; const f=t.dataset.of; if(!['offset','width','height','sill','fanH'].includes(f)) return; if(t.value===''||isNaN(+t.value)) return;
+  const r=S.rooms[UI.setupSel]; const o=(r.openings||[])[Number(t.dataset.oi)]; if(!o) return; o[f]=Math.max(0,Number(t.value)); const g=$('#suPlanG'); if(g) g.innerHTML=planG(r.level,{fill:'plain',dims:true,click:'srm',sel:UI.setupSel}); });
 document.addEventListener('input',e=>{ if(e.target.id==='wBright'){ WK.bright=+e.target.value; wkSave(); if(W3){ W3.renderer.toneMappingExposure=WK.bright; W3.draw(); } } });
 window.addEventListener('resize',()=>{ if(UI.view==='walk'){ const wp=$('.walkp'); if(wp){ const nv=$('nav.tabs'); const nh=nv&&getComputedStyle(nv).position==='fixed'?nv.offsetHeight:0; wp.style.height=Math.max(320,innerHeight-wp.getBoundingClientRect().top-nh)+'px'; } } });
 document.addEventListener('click',e=>{ if(UI.view!=='bills') return; const t=e.target; if(t.closest('#billManual')){ openBill(null); return; }
