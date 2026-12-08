@@ -719,7 +719,7 @@ document.addEventListener('wheel',e=>{ if(e.ctrlKey&&!e.target.closest(ZOOM_OK))
 document.addEventListener('keydown',e=>{ if((e.ctrlKey||e.metaKey)&&['+','=','-','0'].includes(e.key)) e.preventDefault(); });
 document.addEventListener('touchmove',e=>{ if(e.touches&&e.touches.length>1&&!e.target.closest(ZOOM_OK)) e.preventDefault(); },{passive:false});
 /* ---------- Constants ---------- */
-const APP_VERSION='2026-12-08.69';
+const APP_VERSION='2026-12-08.70';
 const SECTORS=[
   {key:'walls',label:'Plastering & wall works',color:'#a47a45'},
   {key:'electrical',label:'Electrical',color:'#d29500'},
@@ -3768,6 +3768,13 @@ document.addEventListener('click',e=>{ if(UI.view!=='walk') return; const t=e.ta
   const rm=t.closest('[data-wroom]'); if(rm&&W3){ W3.roomView(rm.dataset.wroom); document.querySelectorAll('[data-wroom]').forEach(b=>b.setAttribute('aria-pressed',String(b===rm))); return; }
 });
 document.addEventListener('change',e=>{ const t=e.target; if(t.dataset&&t.dataset.fin){ const r=clone(S.rooms[t.dataset.fin]); r.finish={...(r.finish||{}),[t.dataset.fk]:t.value}; saveRoom(t.dataset.fin,r); } });
+// Setup: typed values apply as you type (short pause), then focus comes back to the same field after the page redraws
+document.addEventListener('input',e=>{ const t=e.target; if(!(t instanceof HTMLInputElement)||!/^(number|text)$/.test(t.type)) return; if(!t.closest('.setup,.rxov')) return; if(t.id==='csvText') return;
+  const at=[...t.attributes].filter(a=>/^data-|^id$|^name$/.test(a.name)); if(!at.length) return; const sel=t.tagName.toLowerCase()+at.map(a=>`[${a.name}="${CSS.escape(a.value)}"]`).join('');
+  clearTimeout(window._suLive); window._suLive=setTimeout(()=>{ if(!t.isConnected) return; if(t.type==='number'&&(t.value===''||isNaN(+t.value))) return; const pos=t.type==='text'?t.selectionStart:null;
+    t.dispatchEvent(new Event('change',{bubbles:true}));
+    const back=()=>{ const n=document.querySelector(sel); if(n&&document.activeElement!==n){ n.focus({preventScroll:true}); if(pos!=null) try{ n.setSelectionRange(pos,pos); }catch(_){} } };
+    requestAnimationFrame(()=>requestAnimationFrame(()=>{ back(); setTimeout(back,80); })); },450); });
 // live preview while typing door / window / opening sizes (saved when the field is left)
 document.addEventListener('input',e=>{ const t=e.target; if(!t.dataset||t.dataset.of==null||!UI.setupSel||!S.rooms[UI.setupSel]) return; const f=t.dataset.of; if(!['offset','width','height','sill','fanH'].includes(f)) return; if(t.value===''||isNaN(+t.value)) return;
   const r=S.rooms[UI.setupSel]; const o=(r.openings||[])[Number(t.dataset.oi)]; if(!o) return; o[f]=Math.max(0,Number(t.value)); const g=$('#suPlanG'); if(g) g.innerHTML=planG(r.level,{fill:'plain',dims:true,click:'srm',sel:UI.setupSel})+gapsG(r); });
