@@ -716,7 +716,7 @@ document.addEventListener('wheel',e=>{ if(e.ctrlKey&&!e.target.closest(ZOOM_OK))
 document.addEventListener('keydown',e=>{ if((e.ctrlKey||e.metaKey)&&['+','=','-','0'].includes(e.key)) e.preventDefault(); });
 document.addEventListener('touchmove',e=>{ if(e.touches&&e.touches.length>1&&!e.target.closest(ZOOM_OK)) e.preventDefault(); },{passive:false});
 /* ---------- Constants ---------- */
-const APP_VERSION='2026-12-08.54';
+const APP_VERSION='2026-12-08.55';
 const SECTORS=[
   {key:'walls',label:'Plastering & wall works',color:'#a47a45'},
   {key:'electrical',label:'Electrical',color:'#d29500'},
@@ -1325,7 +1325,7 @@ function buildWalk(){
   // furniture
   for(const f of furnList().filter(f=>rs.some(r=>r.id===f.roomId))){ const g=fModel(f,T,M); g.position.set(f.x,.06+(+f.elev||0)/1000,f.y); g.rotation.y=-(+f.rot||0)*Math.PI/180; scene.add(g); }
   // a plant in the corner of living rooms
-  for(const r of rs){ if(!/living|sitting|lounge/.test((r.name||'').toLowerCase())) continue; const P=roomPoly(r); const c=polyCentroid(P); const v=P[1]; const dx=c[0]-v[0], dz=c[1]-v[1], L=Math.hypot(dx,dz)||1; scene.add(plant(M,v[0]+dx/L*.45,.06,v[1]+dz/L*.45,1.4)); }
+  if(UI.plants) for(const r of rs){ if(!/living|sitting|lounge/.test((r.name||'').toLowerCase())) continue; const P=roomPoly(r); const c=polyCentroid(P); const v=P[1]; const dx=c[0]-v[0], dz=c[1]-v[1], L=Math.hypot(dx,dz)||1; scene.add(plant(M,v[0]+dx/L*.45,.06,v[1]+dz/L*.45,1.4)); }
   // lights
   scene.add(new THREE.HemisphereLight(lin('#f4f6ff'),lin('#a89878'),walk?.55:.75)); scene.add(new THREE.AmbientLight(lin('#fff3e2'),walk?.12:.05));
   const sun=new THREE.DirectionalLight(lin('#fff0d4'),walk?.9:1.15); sun.position.set(cx-span*.6,H+span*1.1,cz-span*.9); sun.target.position.set(cx,0,cz); sun.castShadow=true; sun.shadow.mapSize.set(1536,1536);
