@@ -695,7 +695,7 @@ document.addEventListener('wheel',e=>{ if(e.ctrlKey&&!e.target.closest(ZOOM_OK))
 document.addEventListener('keydown',e=>{ if((e.ctrlKey||e.metaKey)&&['+','=','-','0'].includes(e.key)) e.preventDefault(); });
 document.addEventListener('touchmove',e=>{ if(e.touches&&e.touches.length>1&&!e.target.closest(ZOOM_OK)) e.preventDefault(); },{passive:false});
 /* ---------- Constants ---------- */
-const APP_VERSION='2026-12-08.45';
+const APP_VERSION='2026-12-08.46';
 const SECTORS=[
   {key:'walls',label:'Plastering & wall works',color:'#a47a45'},
   {key:'electrical',label:'Electrical',color:'#d29500'},
@@ -885,7 +885,7 @@ const undo={stack:[],batch:null,replay:false,
 };
 document.addEventListener('keydown',e=>{ if((e.ctrlKey||e.metaKey)&&!e.shiftKey&&e.key.toLowerCase()==='z'){ const a=document.activeElement; if(a&&(a.tagName==='INPUT'||a.tagName==='TEXTAREA'||a.isContentEditable)) return; if(document.querySelector('.overlay')) return; e.preventDefault(); undo.run(); } });
 const saveTask=(id,t)=>store.put('tasks',id,t);
-const saveRoom=(id,r)=>store.put('rooms',id,r);
+const saveRoom=(id,r)=>{ if(id==null||id==='undefined'||id==='') id=r&&r.id; if(id==null||id==='undefined'||id===''){ console.warn('saveRoom without an id'); return; } return store.put('rooms',id,r); };
 const savePoint=(id,p)=>store.put('points',id,p);
 const saveMeta=m=>{ const o={...S.meta,...m}; for(const k of ['log','chores','waste','list']) delete o[k]; return store.put('meta','house',o); };
 
@@ -2597,7 +2597,7 @@ function handleExtraClick(t,e){
   if(t.closest('#mergeGo')){ const id=UI.setupSel; if(UI.mergeSure!==id){ UI.mergeSure=id; UI.mergePick={with:$('#mergeWith')?.value,name:$('#mergeName')?.value||''}; renderSetup(); return true; } UI.mergeSure=null; const o=$('#mergeWith')?.value, nm=$('#mergeName')?.value.trim(); if(o) mergeRooms(id,o,nm); return true; }
   const sp=t.closest('[data-split]'); if(sp){ const r=S.rooms[UI.setupSel]; const P=roomPoly(r); const i=+sp.dataset.split; const a=P[i], b=P[(i+1)%P.length]; P.splice(i+1,0,[(a[0]+b[0])/2,(a[1]+b[1])/2]); const K=roomKeys(r); let n=5; while(K.includes('w'+n)) n++; K.splice(i+1,0,'w'+n); setRoomPoly(r.id,P,K); toast('Added corner '+(i+2)+'. Drag it on the plan or type its position.'); return true; }
   const cd=t.closest('[data-cdel]'); if(cd){ const r=S.rooms[UI.setupSel]; const P=roomPoly(r); if(P.length<=3) return true; const ci=+cd.dataset.cdel; const K=roomKeys(r); P.splice(ci,1); K.splice(ci,1); setRoomPoly(r.id,P,K); return true; }
-  if(t.closest('#mkRect')){ const r=clone(S.rooms[UI.setupSel]); delete r.poly; delete r.ek; saveRoom(r.id,r); toast(r.name+' is a rectangle again.'); return true; }
+  if(t.closest('#mkRect')){ const r=clone(S.rooms[UI.setupSel]); delete r.poly; delete r.ek; saveRoom(UI.setupSel,r); toast(r.name+' is a rectangle again.'); return true; }
   const oa=t.closest('[data-oadd]'); if(oa){ const r=clone(S.rooms[UI.setupSel]); r.openings=r.openings||[]; r.openings.push({wall:'front',type:oa.dataset.oadd,offset:0.3,width:oa.dataset.oadd==='door'?0.8:oa.dataset.oadd==='window'?1.0:0.9,hinge:'start'}); saveRoom(UI.setupSel,r); return true; }
   const od=t.closest('[data-odel]'); if(od){ const r=clone(S.rooms[UI.setupSel]); r.openings.splice(Number(od.dataset.odel),1); saveRoom(UI.setupSel,r); return true; }
   if(t.closest('#suDone')){ saveMeta({setupDone:true}); go('house'); return true; }
@@ -2626,12 +2626,12 @@ function handleExtraChange(t){
   if(t.id==='suWE'){ saveMeta({wallExt:Math.max(0,Number(t.value)||0)}); return true; }
   if(t.id==='suWI'){ saveMeta({wallInt:Math.max(0,Number(t.value)||0)}); return true; }
   if(t.dataset.cx!=null||t.dataset.cy!=null){ const r=S.rooms[UI.setupSel]; if(!r) return true; const P=roomPoly(r); const i=+(t.dataset.cx??t.dataset.cy); const v=Number(t.value); if(isNaN(v)) return true; P[i][t.dataset.cx!=null?0:1]=v; setRoomPoly(r.id,P); return true; }
-  if(t.dataset.wh){ const r=clone(S.rooms[UI.setupSel]); r.wh={...(r.wh||{})}; if(t.value==='') delete r.wh[t.dataset.wh]; else r.wh[t.dataset.wh]=Number(t.value); saveRoom(r.id,r); return true; }
-  if(t.dataset.deck!=null&&t.matches('[data-deck]')){ const r=clone(S.rooms[UI.setupSel]); if(t.value==='') delete r.deck; else r.deck=Number(t.value); saveRoom(r.id,r); return true; }
-  if(t.dataset.wkind){ const r=clone(S.rooms[UI.setupSel]); r.wtype={...(r.wtype||{})}; if(t.value==='wall') delete r.wtype[t.dataset.wkind]; else r.wtype[t.dataset.wkind]=t.value; saveRoom(r.id,r);
+  if(t.dataset.wh){ const r=clone(S.rooms[UI.setupSel]); r.wh={...(r.wh||{})}; if(t.value==='') delete r.wh[t.dataset.wh]; else r.wh[t.dataset.wh]=Number(t.value); saveRoom(UI.setupSel,r); return true; }
+  if(t.dataset.deck!=null&&t.matches('[data-deck]')){ const r=clone(S.rooms[UI.setupSel]); if(t.value==='') delete r.deck; else r.deck=Number(t.value); saveRoom(UI.setupSel,r); return true; }
+  if(t.dataset.wkind){ const r=clone(S.rooms[UI.setupSel]); r.wtype={...(r.wtype||{})}; if(t.value==='wall') delete r.wtype[t.dataset.wkind]; else r.wtype[t.dataset.wkind]=t.value; saveRoom(UI.setupSel,r);
     if(t.dataset.wnb&&S.rooms[t.dataset.wnb]){ const o=clone(S.rooms[t.dataset.wnb]); o.wtype={...(o.wtype||{})}; if(t.value==='wall') delete o.wtype[t.dataset.wnbk]; else o.wtype[t.dataset.wnbk]=t.value; saveRoom(o.id,o); } return true; }
-  if(t.dataset.stf){ const r=clone(S.rooms[UI.setupSel]); const k=t.dataset.stf; r.stairs={...(r.stairs||{}),[k]:t.type==='checkbox'?t.checked:['width','ax','ay','aw','ad','turns'].includes(k)?(t.value===''?'':Number(t.value)):k==='dir'?Number(t.value):t.value}; if(k==='start'&&r.stairs.type!=='spiral') r.stairs.dir={FR:-1,FL:1,BR:1,BL:-1}[t.value]; saveRoom(r.id,r); return true; }
-  if(t.dataset.wt){ const r=clone(S.rooms[UI.setupSel]); r.wt={...(r.wt||{})}; const v=Number(t.value); if(v>0) r.wt[t.dataset.wt]=v; else delete r.wt[t.dataset.wt]; saveRoom(r.id,r); return true; }
+  if(t.dataset.stf){ const r=clone(S.rooms[UI.setupSel]); const k=t.dataset.stf; r.stairs={...(r.stairs||{}),[k]:t.type==='checkbox'?t.checked:['width','ax','ay','aw','ad','turns'].includes(k)?(t.value===''?'':Number(t.value)):k==='dir'?Number(t.value):t.value}; if(k==='start'&&r.stairs.type!=='spiral') r.stairs.dir={FR:-1,FL:1,BR:1,BL:-1}[t.value]; saveRoom(UI.setupSel,r); return true; }
+  if(t.dataset.wt){ const r=clone(S.rooms[UI.setupSel]); r.wt={...(r.wt||{})}; const v=Number(t.value); if(v>0) r.wt[t.dataset.wt]=v; else delete r.wt[t.dataset.wt]; saveRoom(UI.setupSel,r); return true; }
   if(t.id==='suD'){ saveMeta({depth:Math.max(0,Number(t.value)||0)}); return true; }
   if(t.dataset.height!=null){ const h=[...(S.meta.heights||[2.9,2.9,2.4])]; h[Number(t.dataset.height)]=Math.max(1,Number(t.value)||2.7); saveMeta({heights:h}); return true; }
   if(t.dataset.rf){ const id=t.dataset.rid, f=t.dataset.rf; if(!S.rooms[id]) return true; let v=f==='outdoor'?t.checked:f==='name'?(t.value.trim()||'Room'):Number(t.value); if(f==='w'||f==='d') v=Math.max(.3,v||.3); if((f==='x'||f==='y')&&isNaN(v)) v=0; moveRoom(id,{[f]:v}); return true; }
@@ -3558,7 +3558,7 @@ document.addEventListener('click',e=>{ if(UI.view!=='walk') return; const t=e.ta
   const md=t.closest('[data-wmode]'); if(md){ WK.mode=md.dataset.wmode; wkSave(); renderWalk(); return; }
   const rm=t.closest('[data-wroom]'); if(rm&&W3){ W3.roomView(rm.dataset.wroom); document.querySelectorAll('[data-wroom]').forEach(b=>b.setAttribute('aria-pressed',String(b===rm))); return; }
 });
-document.addEventListener('change',e=>{ const t=e.target; if(t.dataset&&t.dataset.fin){ const r=clone(S.rooms[t.dataset.fin]); r.finish={...(r.finish||{}),[t.dataset.fk]:t.value}; saveRoom(r.id,r); } });
+document.addEventListener('change',e=>{ const t=e.target; if(t.dataset&&t.dataset.fin){ const r=clone(S.rooms[t.dataset.fin]); r.finish={...(r.finish||{}),[t.dataset.fk]:t.value}; saveRoom(t.dataset.fin,r); } });
 document.addEventListener('input',e=>{ if(e.target.id==='wBright'){ WK.bright=+e.target.value; wkSave(); if(W3){ W3.renderer.toneMappingExposure=WK.bright; W3.draw(); } } });
 window.addEventListener('resize',()=>{ if(UI.view==='walk'){ const wp=$('.walkp'); if(wp){ const nv=$('nav.tabs'); const nh=nv&&getComputedStyle(nv).position==='fixed'?nv.offsetHeight:0; wp.style.height=Math.max(320,innerHeight-wp.getBoundingClientRect().top-nh)+'px'; } } });
 document.addEventListener('click',e=>{ if(UI.view!=='bills') return; const t=e.target; if(t.closest('#billManual')){ openBill(null); return; }
