@@ -695,7 +695,7 @@ document.addEventListener('wheel',e=>{ if(e.ctrlKey&&!e.target.closest(ZOOM_OK))
 document.addEventListener('keydown',e=>{ if((e.ctrlKey||e.metaKey)&&['+','=','-','0'].includes(e.key)) e.preventDefault(); });
 document.addEventListener('touchmove',e=>{ if(e.touches&&e.touches.length>1&&!e.target.closest(ZOOM_OK)) e.preventDefault(); },{passive:false});
 /* ---------- Constants ---------- */
-const APP_VERSION='2026-12-08.48';
+const APP_VERSION='2026-12-08.49';
 const SECTORS=[
   {key:'walls',label:'Plastering & wall works',color:'#a47a45'},
   {key:'electrical',label:'Electrical',color:'#d29500'},
@@ -1131,7 +1131,7 @@ function fModel(f,T,M){ const k=FK[f.kind]||{}; const w=f.w/1000, d=f.d/1000, h=
   const cyl=(rt,rb,ch,x,y,z,m,seg=24)=>{ const o=new THREE.Mesh(new THREE.CylinderGeometry(rt,rb,ch,seg),m); o.position.set(x,y,z); o.castShadow=true; o.receiveShadow=true; G.add(o); return o; };
   const legs=(tw,td,lh,m,inset=.05,r=.022)=>{ for(const sx of [-1,1]) for(const sz of [-1,1]) cyl(r,r,lh,sx*(tw/2-inset),lh/2,sz*(td/2-inset),m,10); };
   const doors=(bw,bh,bd,y0,n,m)=>{ const dw=bw/n; for(let i=0;i<n;i++){ box(dw-.006,bh-.006,.018,-bw/2+dw*(i+.5),y0+bh/2,bd/2+.009,m); box(.012,.14,.02,-bw/2+dw*(i+.5)+(i%2?-1:1)*(dw/2-.05),y0+bh*.62,bd/2+.025,M.metal); } };
-  const MAL={m_enhet_oven60:'range',m_lagan_dw60:'dw',m_lagan_ff:'ff',m_lagan_hob2:'hob'}; if(MAL[kk]) kk=MAL[kk]; const c=MAL[f.kind]?'appl':k.cat==='mega'?'kitchen':k.cat;
+  const MAL={m_enhet_oven60:'range',m_lagan_dw60:'dw',m_lagan_ff:'ff',m_lagan_hob2:'hob',m_rytmisk_hood:'hood'}; if(MAL[kk]) kk=MAL[kk]; const c=MAL[f.kind]?'appl':k.cat==='mega'?'kitchen':k.cat;
   if(c==='kitchen'&&/^wall/.test(kk)){ box(w,h,d,0,h/2,0,M.cab); doors(w,h,d,0,w>.5?2:1,M.cabF); }
   else if(kk==='worktop'){ box(w,h,d,0,h/2,0,M.top); }
   else if(c==='kitchen'){ const pl=.1; box(w-.02,pl,d-.06,0,pl/2,-.03,M.dark); const bh=(kk==='tall600'?h:h-.04)-pl; box(w,bh,d-.02,0,pl+bh/2,0,M.cab); doors(w,bh,d-.02,pl,kk==='tall600'?1:(w>.55?2:1),M.cabF);
@@ -3121,7 +3121,8 @@ const FURN=[
  ['mega','m_lagan_dw60','LAGAN integrated dishwasher 60',600,620,875,0,'rect',441.1,'https://www.megastore.com.mt/en_MT/c/Dishwashers/2026/1/default/5/f_availability_10/1/f_availability_2/1'],
  ['mega','m_lagan_ff','LAGAN fridge/freezer 197/65 l',547,568,1773,0,'rect',518.7,'https://www.megastore.com.mt/en_MT/c/Home-electronics/1685/1/default/2/f_availability_10/1/f_availability_2/1/width/195/profile/50/diameter/15?per_page=50'],
  ['mega','m_lagan_hob2','LAGAN induction hob, 2 zones (plug-in)',560,380,57,915,'rect',null,'https://www.megastore.com.mt/en_MT/c/Appliances/1842/1/default/5'],
- ['mega','wall_metodcorner68','METOD corner wall cabinet 68 × 68',680,680,600,1600,'rect',null,'']
+ ['mega','wall_metodcorner68','METOD corner wall cabinet 68 × 68',680,680,600,1600,'rect',null,''],
+ ['mega','m_rytmisk_hood','RYTMISK extractor hood 60 (Maltashopper)',600,510,130,1620,'rect',115.99,'https://maltashopper.com/products/rytmisk-wall-mounted-extractor-hood-stainless-steel-60-cm']
 ].map(([cat,k,l,w,d,h,elev=0,shape='rect',price=null,url=''])=>({cat,k,l,w,d,h,elev,shape,price,url}));
 const FK=Object.fromEntries(FURN.map(f=>[f.k,f]));
 const furnList=()=>Object.entries(S.furniture).map(([id,f])=>({id,...f}));
@@ -3170,7 +3171,7 @@ function handleFurnClick(t){
   if(t.closest('#fuDel')&&UI.furnSel){ delFurn(UI.furnSel); return true; }
   if(t.closest('#fuDup')&&UI.furnSel){ const f=clone(S.furniture[UI.furnSel]); const [hx]=fHalf(f); f.x=Math.round((f.x+hx*2+.05)*100)/100; delete f.itemId; const id=uid('f'); UI.furnSel=id; store.put('furniture',id,f); return true; }
   if(t.closest('#fuBudget')&&UI.furnSel){ const f=clone(S.furniture[UI.furnSel]); const k=FK[f.kind]||{}; const cat={kitchen:'kitchen',mega:'kitchen',appl:'appliances',bath:'plumbing',bed:'furniture',living:'furniture',store:'furniture',roof:'other'}[k.cat]||'furniture'; const iid=uid('i');
-    const q=k.price?[{id:uid('q'),supplier:'Megastore',price:String(k.price),url:k.url||'',note:k.l,size:`${f.w} × ${f.d} × ${f.h} mm`,date:todayISO()}]:[];
+    const q=k.price?[{id:uid('q'),supplier:/maltashopper/.test(k.url||'')?'Maltashopper':'Megastore',price:String(k.price),url:k.url||'',note:k.l,size:`${f.w} × ${f.d} × ${f.h} mm`,date:todayISO()}]:[];
     store.put('items',iid,{name:f.label||k.l||'Item',category:cat,roomId:f.roomId,qty:1,status:k.price?'quoted':'idea',estimate:'',notes:`${f.w} × ${f.d} × ${f.h} mm`,quotes:q,chosen:q[0]?q[0].id:'',created:Date.now()}); f.itemId=iid; store.put('furniture',UI.furnSel,f); toast('Added to the Budget. Log quotes for it there.'); return true; }
   return false;
 }
