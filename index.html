@@ -217,6 +217,9 @@ textarea{resize:vertical}
 .plans aside{background:var(--panel);border-right:1px solid var(--line);padding:14px;display:flex;flex-direction:column;gap:6px;overflow:auto}
 .plans aside .pl-level{padding-bottom:8px}
 .plans aside.right{border-right:0;border-left:1px solid var(--line)}
+.sel-card{position:relative}.sel-card .sc-x{position:absolute;top:6px;right:6px;width:34px;height:34px;border-radius:50%;border:1px solid var(--line);background:var(--panel);font-size:20px;line-height:1;color:var(--ink);cursor:pointer;z-index:2}
+.sel-card .sc-grab{display:none;width:44px;height:5px;border-radius:3px;background:var(--line);margin:-2px auto 2px}
+.sel-card>div:nth-child(3){padding-right:40px}
 .tools{display:grid;grid-template-columns:1fr 1fr;gap:4px}
 .tools .wide{grid-column:span 2}
 .tool-h{grid-column:span 2;font:600 10.5px var(--body);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-top:6px}
@@ -603,7 +606,8 @@ details.bgrp>summary i{font-style:normal;font-weight:500;font-size:12px}
   .plans aside:not(.right) .pl-level{order:1}.plans aside:not(.right) .pl-tools{order:2}.plans aside:not(.right) .pl-show{order:3}.plans aside:not(.right) .pl-circ{order:4}.plans aside:not(.right) .pl-export{order:5}
   .plans aside.right{order:1}
   .tools{grid-template-columns:repeat(3,1fr)}.tools .wide,.tool-h{grid-column:span 3}
-  .sel-card{position:fixed;left:8px;right:8px;bottom:calc(72px + env(safe-area-inset-bottom));max-height:46vh;overflow:auto;z-index:45;background:var(--panel);box-shadow:0 -8px 30px rgba(0,0,0,.28);border-radius:14px!important}
+  .sc-grab{display:block!important}
+  .sel-card{position:fixed;left:8px;right:8px;touch-action:pan-y;transition:transform .18s,opacity .18s;bottom:calc(72px + env(safe-area-inset-bottom));max-height:46vh;overflow:auto;z-index:45;background:var(--panel);box-shadow:0 -8px 30px rgba(0,0,0,.28);border-radius:14px!important}
   .egrid{grid-template-columns:1fr 1fr}
   .dbl{padding:6px}
   .elec-grid{gap:12px}
@@ -690,7 +694,7 @@ document.addEventListener('wheel',e=>{ if(e.ctrlKey&&!e.target.closest(ZOOM_OK))
 document.addEventListener('keydown',e=>{ if((e.ctrlKey||e.metaKey)&&['+','=','-','0'].includes(e.key)) e.preventDefault(); });
 document.addEventListener('touchmove',e=>{ if(e.touches&&e.touches.length>1&&!e.target.closest(ZOOM_OK)) e.preventDefault(); },{passive:false});
 /* ---------- Constants ---------- */
-const APP_VERSION='2026-12-08.40';
+const APP_VERSION='2026-12-08.41';
 const SECTORS=[
   {key:'walls',label:'Plastering & wall works',color:'#a47a45'},
   {key:'electrical',label:'Electrical',color:'#d29500'},
@@ -1822,6 +1826,16 @@ const bubble={el:null,on:null,
     this.on=onOpen; this.el.innerHTML=`${dot?`<span class="bd" style="background:${dot}"></span>`:''}<span class="bt"><b>${esc(title||'')}</b>${meta?`<span>${esc(meta)}</span>`:''}</span><span class="ba">${esc(action)} ›</span><button type="button" class="bx" aria-label="Close">×</button>`; this.el.classList.add('show'); },
   hide(){ if(this.el){ this.el.classList.remove('show'); this.el.style.transform=''; this.el.style.opacity=''; } this.on=null; clearTimeout(this.t); }
 };
+function closeSelCard(){ UI.planSel=null; UI.furnSel=null; UI.selExpanded=false; disarm(); if(UI.view==='plans') renderPlans(); }
+document.addEventListener('click',e=>{ if(e.target.closest&&e.target.closest('[data-selclose]')){ e.preventDefault(); closeSelCard(); } });
+(()=>{ let sw=null; const skip=t=>t.closest('input,select,textarea,button,label,a');
+  document.addEventListener('touchstart',e=>{ const c=e.target.closest&&e.target.closest('.sel-card'); if(!c||skip(e.target)) return; const p=e.touches[0]; sw={c,x:p.clientX,y:p.clientY,dx:0,dy:0,top:c.scrollTop}; },{passive:true});
+  document.addEventListener('touchmove',e=>{ if(!sw) return; const p=e.touches[0]; sw.dx=p.clientX-sw.x; sw.dy=p.clientY-sw.y;
+    const side=Math.abs(sw.dx)>Math.abs(sw.dy); if(!side&&(sw.dy<0||sw.top>0)) return; // let the card scroll normally
+    if(Math.abs(sw.dx)+Math.abs(sw.dy)<12) return; e.preventDefault(); sw.c.style.transition='none'; sw.c.style.transform=side?`translateX(${sw.dx}px)`:`translateY(${Math.max(0,sw.dy)}px)`; sw.c.style.opacity=String(Math.max(.25,1-(Math.abs(sw.dx)+Math.max(0,sw.dy))/260)); },{passive:false});
+  document.addEventListener('touchend',()=>{ if(!sw) return; const {c,dx,dy}=sw; sw=null; c.style.transition='';
+    if(Math.abs(dx)>70||dy>60){ c.style.transform=Math.abs(dx)>Math.abs(dy)?`translateX(${dx>0?110:-110}vw)`:'translateY(110%)'; c.style.opacity='0'; setTimeout(closeSelCard,170); } else { c.style.transform=''; c.style.opacity=''; } });
+})();
 function dismissBubble(){ if(UI.armed==='plansel'){ UI.planSel=null; UI.furnSel=null; UI.selExpanded=false; disarm(); if(UI.view==='plans') renderPlans(); return; } disarm(); }
 document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='hidden'&&UI.armed&&UI.armed!=='plansel') disarm(); });
 function labelTables(){ document.querySelectorAll('table.prop-tbl,table.btbl,table.rtbl').forEach(t=>{ const hs=[...t.querySelectorAll('thead th')].map(th=>th.textContent.trim()); t.querySelectorAll('tbody tr').forEach(tr=>{ let i=0; for(const td of tr.children){ if(td.dataset.label==null) td.dataset.label=hs[i]||''; i+=td.colSpan||1; } }); }); }
@@ -2090,7 +2104,7 @@ function renderPlans(){
    <div class="plan-stage" id="planStage"><svg id="planSvg" class="${UI.tool!=='select'?'placing':''}" data-vb="${vb.join(' ')}" viewBox="${planViewBox(vb).join(' ')}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="${LEVELS[lv]} plan">${svg}</svg>
      <div class="plan-tools"><button type="button" id="pzIn" title="Zoom in" aria-label="Zoom in">+</button><button type="button" id="pzOut" title="Zoom out" aria-label="Zoom out">−</button><button type="button" id="pzFit" title="Fit plan" aria-label="Fit plan">⤢</button><span class="zl" id="pzLabel">${Math.round((UI.pz?.k||1)*100)}%</span><button type="button" id="pzUndo" title="Undo (Ctrl/Cmd+Z)" aria-label="Undo">↶</button></div></div>
    <aside class="right">
-     ${!UI.selExpanded?'':UI.furnSel&&S.furniture[UI.furnSel]?furnEditor({id:UI.furnSel,...S.furniture[UI.furnSel]}):selP?`<div class="sel-card" style="display:flex;flex-direction:column;gap:8px;border:1px solid var(--line);border-radius:8px;padding:10px"><div style="display:flex;gap:8px;align-items:center"><span class="glyph" style="--c:${SEC[PT[selP.type].sector].color}">${esc(ptGlyph(selP))}</span><b>${esc(ptLabel(selP))}</b><span class="muted">· ${esc(roomName(selP.roomId))}</span></div>
+     ${!UI.selExpanded?'':UI.furnSel&&S.furniture[UI.furnSel]?furnEditor({id:UI.furnSel,...S.furniture[UI.furnSel]}):selP?`<div class="sel-card" style="display:flex;flex-direction:column;gap:8px;border:1px solid var(--line);border-radius:8px;padding:10px"><div class="sc-grab" aria-hidden="true"></div><button type="button" class="sc-x" data-selclose aria-label="Close and deselect" title="Close (or swipe it away)">×</button><div style="display:flex;gap:8px;align-items:center"><span class="glyph" style="--c:${SEC[PT[selP.type].sector].color}">${esc(ptGlyph(selP))}</span><b>${esc(ptLabel(selP))}</b><span class="muted">· ${esc(roomName(selP.roomId))}</span></div>
        ${(VARIANTS[selP.type]||[]).length?`<label class="f" for="ptVar">Type<select id="ptVar">${VARIANTS[selP.type].map(v=>`<option value="${v.k}" ${selP.variant===v.k?'selected':''}>${esc(v.l)}</option>`).join('')}</select></label>`:''}
        <label class="f" for="ptH">Height above finished floor (mm)<input id="ptH" type="number" min="0" step="10" value="${esc(selP.height??'')}" placeholder="e.g. 450"></label>
        <div style="display:flex;gap:4px;flex-wrap:wrap">${[150,300,450,1100,1200,1800,2100].map(h=>`<button type="button" class="btn small" data-ph="${h}">${h}</button>`).join('')}<button type="button" class="btn small" data-ph="ceil">Ceiling</button></div>
@@ -3110,7 +3124,7 @@ function furn3D(r,b){ let h=''; for(const f of furnList().filter(f=>f.roomId===r
     h+=`<div class="fb" style="left:${cx-w/2}px;top:${cy-d/2}px;width:${w}px;height:${d}px;transform:translateZ(${z+1}px) rotateZ(${+f.rot||0}deg)">${side(0,0,w,0)}${side(w,0,d,90)}${side(w,d,w,180)}${side(0,d,d,270)}<div class="fbt" style="background:${c};transform:translateZ(${H}px)"></div></div>`; }
   return h; }
 function furnEditor(f){ const k=FK[f.kind]||{};
-  return `<div class="sel-card" style="display:flex;flex-direction:column;gap:8px;border:1px solid var(--line);border-radius:8px;padding:10px">
+  return `<div class="sel-card" style="display:flex;flex-direction:column;gap:8px;border:1px solid var(--line);border-radius:8px;padding:10px"><div class="sc-grab" aria-hidden="true"></div><button type="button" class="sc-x" data-selclose aria-label="Close and deselect" title="Close (or swipe it away)">×</button>
    <div style="display:flex;gap:8px;align-items:center"><i style="width:16px;height:16px;border-radius:4px;background:${fFill(f)};border:1px solid var(--ink);flex:none"></i><b>${esc(f.label||k.l||'Item')}</b><span class="muted">· ${esc(roomName(f.roomId))}</span></div>
    <label class="f" for="fuLabel">Name<input id="fuLabel" value="${esc(f.label||'')}" placeholder="${esc(k.l||'')}"></label>
    <div class="grid3"><label class="f" for="fuW">Width (mm)<input id="fuW" type="number" min="50" step="10" value="${f.w}"></label><label class="f" for="fuD">Depth (mm)<input id="fuD" type="number" min="20" step="10" value="${f.d}"></label><label class="f" for="fuH">Height (mm)<input id="fuH" type="number" min="10" step="10" value="${f.h}"></label></div>
