@@ -716,7 +716,7 @@ document.addEventListener('wheel',e=>{ if(e.ctrlKey&&!e.target.closest(ZOOM_OK))
 document.addEventListener('keydown',e=>{ if((e.ctrlKey||e.metaKey)&&['+','=','-','0'].includes(e.key)) e.preventDefault(); });
 document.addEventListener('touchmove',e=>{ if(e.touches&&e.touches.length>1&&!e.target.closest(ZOOM_OK)) e.preventDefault(); },{passive:false});
 /* ---------- Constants ---------- */
-const APP_VERSION='2026-12-08.55';
+const APP_VERSION='2026-12-08.56';
 const SECTORS=[
   {key:'walls',label:'Plastering & wall works',color:'#a47a45'},
   {key:'electrical',label:'Electrical',color:'#d29500'},
@@ -1335,6 +1335,19 @@ function buildWalk(){
     const fix=mat({color:T.metal,roughness:.5}), glow=new THREE.MeshStandardMaterial({color:lin('#ffffff'),emissive:lin('#fff3d6'),emissiveIntensity:1.4});
     lights.slice(0,14).forEach((l,i)=>{ const d=new THREE.Mesh(new THREE.CylinderGeometry(.17,.17,.09,24),fix); d.position.set(l.x,H-.045,l.y); scene.add(d); const g=new THREE.Mesh(new THREE.CircleGeometry(.15,24),glow); g.rotation.x=Math.PI/2; g.position.set(l.x,H-.092,l.y); scene.add(g);
       const pl=new THREE.PointLight(lin('#ffdfb4'),.9,8,2); pl.position.set(l.x,H-.35,l.y); scene.add(pl); }); }
+  // switches and sockets on the wall faces
+  if(walk&&UI.walkPts!==false){ scene.updateMatrixWorld(true); const rc=new THREE.Raycaster(); const solid=scene.children.filter(o=>o.isMesh||o.isGroup);
+    const plateM=mat({color:'#f7f6f2',roughness:.35}), darkM=mat({color:'#3a3a3a',roughness:.6}), rockM=mat({color:'#dcd9d0',roughness:.3});
+    for(const p of pointList().filter(p=>(p.type==='switch'||p.type==='socket')&&S.rooms[p.roomId]?.level===lv)){ const r=S.rooms[p.roomId];
+      let best=null; for(const e of roomEdges(r)){ const dd=(p.x-e.a[0])*e.n[0]+(p.y-e.a[1])*e.n[1]; const sp=(p.x-e.a[0])*e.d[0]+(p.y-e.a[1])*e.d[1]; if(sp<-.05||sp>e.L+.05) continue; if(!best||Math.abs(dd)<Math.abs(best.dd)) best={e,dd}; } if(!best) continue;
+      const e=best.e; const hgt=(+p.height>0?+p.height:(p.type==='switch'?1200:300))/1000; const yy=hgt+.06;
+      const o=new THREE.Vector3(p.x+e.n[0]*(.6-best.dd),yy,p.y+e.n[1]*(.6-best.dd)); rc.set(o,new THREE.Vector3(-e.n[0],0,-e.n[1])); rc.far=1.3;
+      const hit=rc.intersectObjects(solid,true).find(h=>h.distance>.25); const dist=hit?hit.distance:.6; const fx=o.x-e.n[0]*(dist-.006), fz=o.z-e.n[1]*(dist-.006);
+      const g=new THREE.Group(); const gang=Math.max(1,parseInt(p.variant)||(p.type==='socket'?2:1)); const pw=p.type==='socket'?(gang>1?.146:.086):(gang>2?.146:.086);
+      const plate=new THREE.Mesh(new THREE.BoxGeometry(pw,.086,.012),plateM); g.add(plate);
+      if(p.type==='switch'){ for(let i=0;i<gang;i++){ const rk=new THREE.Mesh(new THREE.BoxGeometry(Math.min(.03,(pw-.03)/gang-.006),.045,.006),rockM); rk.position.set(-pw/2+.015+((pw-.03)/gang)*(i+.5),0,.008); g.add(rk); } }
+      else { const n=gang>1?2:1; for(let i=0;i<n;i++){ const cx=n>1?(i?.036:-.036):0; for(const [sx,sy,sw,sh] of [[0,.014,.006,.014],[-.011,-.01,.012,.005],[.011,-.01,.012,.005]]){ const sl=new THREE.Mesh(new THREE.BoxGeometry(sw,sh,.004),darkM); sl.position.set(cx+sx,sy,.007); g.add(sl); } const sw2=new THREE.Mesh(new THREE.BoxGeometry(.01,.016,.005),rockM); sw2.position.set(cx+(n>1?(i?.024:-.024):.03),.026,.008); g.add(sw2); } }
+      g.position.set(fx,yy,fz); g.rotation.y=Math.atan2(e.n[0],e.n[1]); scene.add(g); } }
   // camera
   const cam=new THREE.PerspectiveCamera(walk?68:38,1,.05,400); const C=WK.cam=WK.cam||{};
   const inside=(x,z)=>{ for(const r of rs){ const P=roomPoly(r); if(isWell(r)&&inPoly(x,z,P)) return false; } for(const r of rs){ const P=roomPoly(r); if(inPoly(x,z,P)){ // keep 0.2 m off walls
