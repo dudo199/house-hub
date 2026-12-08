@@ -716,7 +716,7 @@ document.addEventListener('wheel',e=>{ if(e.ctrlKey&&!e.target.closest(ZOOM_OK))
 document.addEventListener('keydown',e=>{ if((e.ctrlKey||e.metaKey)&&['+','=','-','0'].includes(e.key)) e.preventDefault(); });
 document.addEventListener('touchmove',e=>{ if(e.touches&&e.touches.length>1&&!e.target.closest(ZOOM_OK)) e.preventDefault(); },{passive:false});
 /* ---------- Constants ---------- */
-const APP_VERSION='2026-12-08.56';
+const APP_VERSION='2026-12-08.58';
 const SECTORS=[
   {key:'walls',label:'Plastering & wall works',color:'#a47a45'},
   {key:'electrical',label:'Electrical',color:'#d29500'},
@@ -1091,11 +1091,11 @@ function buildRender(){
     const ops=[]; for(const r of rs) for(const op of (r.openings||[])){ const q=openingGeom(r,op); if(q) ops.push({...q,type:op.type}); }
     for(const {room:r,e,band} of wallBands(lv)){ if(e.w<=0.005&&!e.timber) continue; if(e.timber&&e.nb&&r.id>e.nb) continue; const WH0=WH; { const WH=e.timber?Math.min(e.h,WH0):WH0; const woodR=new THREE.MeshStandardMaterial({color:'#ebe3d1',roughness:.6}); const mats=e.timber?[woodR,woodR,woodR]:[plaster,e.inner?plaster:stone,e.inner?plaster:cap];
       const cuts=[]; for(const o of ops){ const dist=p=>Math.abs((p[0]-e.a[0])*e.n[0]+(p[1]-e.a[1])*e.n[1]); if(dist(o.p0)>e.t+.06||dist(o.p1)>e.t+.06) continue;
-        const s=p=>(p[0]-e.a[0])*e.d[0]+(p[1]-e.a[1])*e.d[1]; let s0=Math.min(s(o.p0),s(o.p1)), s1=Math.max(s(o.p0),s(o.p1)); if(s1<0||s0>e.L) continue; cuts.push({s0:Math.max(0,s0),s1:Math.min(e.L,s1),type:o.type}); }
+        const s=p=>(p[0]-e.a[0])*e.d[0]+(p[1]-e.a[1])*e.d[1]; let s0=Math.min(s(o.p0),s(o.p1)), s1=Math.max(s(o.p0),s(o.p1)); if(s1<0||s0>e.L) continue; cuts.push({s0:Math.max(0,s0),s1:Math.min(e.L,s1),type:o.type,h:o.h,sill:o.sill}); }
       cuts.sort((x,y)=>x.s0-y.s0);
-      const at=s=>{ const f=s/e.L; return [[e.a[0]+e.d[0]*s,e.a[1]+e.d[1]*s],[band[3][0]+(band[2][0]-band[3][0])*f,band[3][1]+(band[2][1]-band[3][1])*f]]; };
+      const at=s=>{ const f=s/e.L; const i=[e.a[0]+e.d[0]*s,e.a[1]+e.d[1]*s]; if(s<=1e-4||s>=e.L-1e-4) return [i,[band[3][0]+(band[2][0]-band[3][0])*f,band[3][1]+(band[2][1]-band[3][1])*f]]; /* square reveals (a mitred outer edge used to squeeze openings) */ const ow=(band[3][0]-e.a[0])*-e.n[0]+(band[3][1]-e.a[1])*-e.n[1]; return [i,[i[0]-e.n[0]*ow,i[1]-e.n[1]*ow]]; };
       const piece=(s0,s1,z0,z1)=>{ if(s1-s0<.005||z1-z0<.005) return; const [i0,o0]=at(s0), [i1,o1]=at(s1); const m=new THREE.Mesh(prismGeo([i0,i1,o1,o0],base+z0,base+z1),mats); m.castShadow=true; m.receiveShadow=true; scene.add(m); };
-      let s=0; for(const c of cuts){ piece(s,c.s0,0,WH); const head=2.1, sill=c.type==='window'?.9:0; if(WH>head) piece(c.s0,c.s1,head,WH); if(sill>0) piece(c.s0,c.s1,0,Math.min(sill,WH));
+      let s=0; for(const c of cuts){ piece(s,c.s0,0,WH); const sill=c.type==='window'?(c.sill!=null?c.sill:.9):0, head=Math.min(c.h?(c.type==='window'?sill+c.h:c.h):2.1,WH); if(WH>head) piece(c.s0,c.s1,head,WH); if(sill>0) piece(c.s0,c.s1,0,Math.min(sill,WH));
         if(c.type==='window'&&!e.inner&&WH>sill){ const [i0,o0]=at(c.s0),[i1,o1]=at(c.s1); const m0=[(i0[0]+o0[0])/2,(i0[1]+o0[1])/2], m1=[(i1[0]+o1[0])/2,(i1[1]+o1[1])/2]; const gl=new THREE.Mesh(prismGeo([m0,m1,[m1[0]-e.n[0]*.01,m1[1]-e.n[1]*.01],[m0[0]-e.n[0]*.01,m0[1]-e.n[1]*.01]],base+sill,base+Math.min(head,WH)),glass); scene.add(gl); }
         s=Math.max(s,c.s1); }
       piece(s,e.L,0,WH); } }
@@ -1270,11 +1270,11 @@ function buildWalk(){
         const base=new THREE.Mesh(new THREE.BoxGeometry(Lg,.06,Math.max(.06,e.t*.6)),mat({color:'#e6dcc6'})); base.position.set(A[0]+e.d[0]*mid,.09,A[1]+e.d[1]*mid); base.rotation.y=ang; scene.add(base); } } continue; }
     if(e.w<=.005&&!e.timber) continue; if(e.timber&&e.nb&&r.id>e.nb) continue; const WHe=e.timber?Math.min(e.h,WH):WH; const wf=(r.finish&&r.finish.wall)||'auto'; const base=wf==='limestone'?limestone:plaster; const inner=wf==='auto'&&featureKey[r.id]===e.k?feature:base; const mats=e.timber?[doorWoodW,doorWoodW,doorWoodW]:[inner,e.inner?base:stone,e.inner?base:stone];
     const cuts=[]; for(const o of ops){ const dist=p=>Math.abs((p[0]-e.a[0])*e.n[0]+(p[1]-e.a[1])*e.n[1]); if(dist(o.p0)>e.t+.06||dist(o.p1)>e.t+.06) continue;
-      const s=p=>(p[0]-e.a[0])*e.d[0]+(p[1]-e.a[1])*e.d[1]; let s0=Math.min(s(o.p0),s(o.p1)), s1=Math.max(s(o.p0),s(o.p1)); if(s1<0||s0>e.L) continue; cuts.push({s0:Math.max(0,s0),s1:Math.min(e.L,s1),type:o.type,dep:o.dep||0}); }
+      const s=p=>(p[0]-e.a[0])*e.d[0]+(p[1]-e.a[1])*e.d[1]; let s0=Math.min(s(o.p0),s(o.p1)), s1=Math.max(s(o.p0),s(o.p1)); if(s1<0||s0>e.L) continue; cuts.push({s0:Math.max(0,s0),s1:Math.min(e.L,s1),type:o.type,dep:o.dep||0,h:o.h||null,sill:o.sill}); }
     cuts.sort((x,y)=>x.s0-y.s0);
-    const at=s=>{ const f=s/e.L; return [[e.a[0]+e.d[0]*s,e.a[1]+e.d[1]*s],[band[3][0]+(band[2][0]-band[3][0])*f,band[3][1]+(band[2][1]-band[3][1])*f]]; };
+    const at=s=>{ const f=s/e.L; const i=[e.a[0]+e.d[0]*s,e.a[1]+e.d[1]*s]; if(s<=1e-4||s>=e.L-1e-4) return [i,[band[3][0]+(band[2][0]-band[3][0])*f,band[3][1]+(band[2][1]-band[3][1])*f]]; /* square reveals (a mitred outer edge used to squeeze openings) */ const ow=(band[3][0]-e.a[0])*-e.n[0]+(band[3][1]-e.a[1])*-e.n[1]; return [i,[i[0]-e.n[0]*ow,i[1]-e.n[1]*ow]]; };
     const piece=(s0,s1,z0,z1)=>{ if(s1-s0<.005||z1-z0<.005) return; const [i0,o0]=at(s0), [i1,o1]=at(s1); const m=new THREE.Mesh(prismGeo([i0,i1,o1,o0],z0,z1),mats); m.castShadow=true; m.receiveShadow=true; scene.add(m); };
-    let s=0; for(const c of cuts){ piece(s,c.s0,0,WHe); const head=e.timber?WHe:Math.min(2.1,H-.15), sill=c.type==='window'?.9:0; if(WHe>head) piece(c.s0,c.s1,head,WHe); if(sill>0) piece(c.s0,c.s1,0,Math.min(sill,WHe));
+    let s=0; for(const c of cuts){ piece(s,c.s0,0,WHe); const sill=c.type==='window'?(c.sill!=null?c.sill:.9):0, head=e.timber?WHe:Math.min(c.h?(c.type==='window'?sill+c.h:c.h+.06):2.1,H-.05); if(WHe>head) piece(c.s0,c.s1,head,WHe); if(sill>0) piece(c.s0,c.s1,0,Math.min(sill,WHe));
       if(c.type!=='window'&&!r.outdoor){ const [i0,o0]=at(c.s0),[i1,o1]=at(c.s1); const fl=new THREE.Mesh(prismGeo([i0,i1,o1,o0],0,.06),revealFloor); fl.receiveShadow=true; scene.add(fl); }
       if(c.type==='window'&&!e.inner&&WH>sill){ const [i0,o0]=at(c.s0),[i1,o1]=at(c.s1); const fd=c.dep?Math.min(c.dep,e.w-.03):null; const m0=fd!=null?[i0[0]-e.n[0]*fd,i0[1]-e.n[1]*fd]:[(i0[0]+o0[0])/2,(i0[1]+o0[1])/2], m1=fd!=null?[i1[0]-e.n[0]*fd,i1[1]-e.n[1]*fd]:[(i1[0]+o1[0])/2,(i1[1]+o1[1])/2]; scene.add(new THREE.Mesh(prismGeo([m0,m1,[m1[0]-e.n[0]*.02,m1[1]-e.n[1]*.02],[m0[0]-e.n[0]*.02,m0[1]-e.n[1]*.02]],sill,Math.min(head,WH)),glassW));
         // frame bars
@@ -2010,7 +2010,7 @@ function openingGeom(r,o){
     const arc=[]; for(let i=0;i<=12;i++){ const a=a1+da*i/12; arc.push([hinge[0]+Math.cos(a)*lw,hinge[1]+Math.sin(a)*lw]); } return {hinge,leaf,arc,w:lw}; };
   const P0=sh(p0), P1=sh(p1), M=[(P0[0]+P1[0])/2,(P0[1]+P1[1])/2];
   const leaves=+o.leaves===2?[mk(P0,M,w/2),mk(P1,M,w/2)]:[o.hinge==='end'?mk(P1,P0,w):mk(P0,P1,w)];
-  return {p0,p1,hinge:leaves[0].hinge,leaf:leaves[0].leaf,arc:leaves[0].arc,leaves,n:s.n,d:s.d,w,h:+o.height||null,dep:o.type==='door'?dep:(o.pos?dep:0)};
+  return {p0,p1,hinge:leaves[0].hinge,leaf:leaves[0].leaf,arc:leaves[0].arc,leaves,n:s.n,d:s.d,w,h:+o.height||null,sill:o.sill!==''&&o.sill!=null&&!isNaN(+o.sill)?+o.sill:null,dep:o.type==='door'?dep:(o.pos?dep:0)};
 }
 /* ---------- Room shapes & wall thickness ---------- */
 const EDGE_KEYS=['front','right','back','left'];
@@ -2210,11 +2210,12 @@ function renderSetup(){
    <section><span class="step">STEP 3</span><h2>Shape, walls, doors & windows${sel?' · '+esc(sel.name):''}</h2>
      ${sel?shapeEditorHTML(sel):''}
      ${sel?`<h3 class="sub3">Doors & windows</h3><p class="muted" style="margin:0;font-size:12.5px">Offset is measured along the wall: from the left end for front and back walls, from the front end for left and right walls, and from the wall's first corner for extra walls.</p>
-     <table class="rtbl"><thead><tr><th>Wall</th><th>Type</th><th>Offset</th><th>Width</th><th>Door</th><th></th></tr></thead><tbody>
+     <table class="rtbl"><thead><tr><th>Wall</th><th>Type</th><th>Offset</th><th>Width</th><th>Height</th><th>Door</th><th></th></tr></thead><tbody>
      ${(sel.openings||[]).map((o,i)=>`<tr><td><select class="inp" data-of="wall" data-oi="${i}" aria-label="Wall">${roomEdges(sel).map(e=>`<option value="${e.k}" ${o.wall===e.k?'selected':''}>${edgeLabel(e.k)} · ${e.L.toFixed(2)} m</option>`).join('')}</select></td>
        <td><select class="inp" data-of="type" data-oi="${i}" aria-label="Type">${OPEN_TYPES.map(t=>`<option value="${t.key}" ${o.type===t.key?'selected':''}>${t.label}</option>`).join('')}</select></td>
        <td><input class="inp" type="number" step="0.01" min="0" data-of="offset" data-oi="${i}" value="${o.offset}" aria-label="Offset"></td>
        <td><input class="inp" type="number" step="0.01" min="0.1" data-of="width" data-oi="${i}" value="${o.width}" aria-label="Width"></td>
+       <td><input class="inp" type="number" step="0.01" min="0.3" data-of="height" data-oi="${i}" value="${o.height??''}" placeholder="${o.type==='window'?'1.20':'2.10'}" aria-label="Height in metres" title="Height in metres">${o.type==='window'?`<input class="inp" type="number" step="0.01" min="0" data-of="sill" data-oi="${i}" value="${o.sill??''}" placeholder="sill 0.90" aria-label="Sill height above the floor" title="Sill height above the floor (m)" style="margin-top:4px">`:''}</td>
        <td>${o.type==='door'?`<div style="display:grid;gap:4px"><select class="inp" data-of="leaves" data-oi="${i}" aria-label="Single or double door"><option value="1" ${+o.leaves!==2?'selected':''}>Single door</option><option value="2" ${+o.leaves===2?'selected':''}>Double (two leaves)</option></select>
          ${+o.leaves===2?'':`<select class="inp" data-of="hinge" data-oi="${i}" aria-label="Hinge side"><option value="start" ${o.hinge!=='end'?'selected':''}>Hinge at start</option><option value="end" ${o.hinge==='end'?'selected':''}>Hinge at end</option></select>`}
          <select class="inp" data-of="style" data-oi="${i}" aria-label="Door style"><option value="" ${!o.style?'selected':''}>Style: automatic</option><option value="solid" ${o.style==='solid'?'selected':''}>Solid door</option><option value="glazed" ${o.style==='glazed'?'selected':''}>Glass panels (old Maltese style)</option></select>
@@ -2698,7 +2699,7 @@ function handleExtraChange(t){
   if(t.id==='suD'){ saveMeta({depth:Math.max(0,Number(t.value)||0)}); return true; }
   if(t.dataset.height!=null){ const h=[...(S.meta.heights||[2.9,2.9,2.4])]; h[Number(t.dataset.height)]=Math.max(1,Number(t.value)||2.7); saveMeta({heights:h}); return true; }
   if(t.dataset.rf){ const id=t.dataset.rid, f=t.dataset.rf; if(!S.rooms[id]) return true; let v=f==='outdoor'?t.checked:f==='name'?(t.value.trim()||'Room'):Number(t.value); if(f==='w'||f==='d') v=Math.max(.3,v||.3); if((f==='x'||f==='y')&&isNaN(v)) v=0; moveRoom(id,{[f]:v}); return true; }
-  if(t.dataset.of){ const r=clone(S.rooms[UI.setupSel]); const o=r.openings[Number(t.dataset.oi)]; const f=t.dataset.of; o[f]=(f==='offset'||f==='width')?Math.max(0,Number(t.value)||0):f==='leaves'?Number(t.value):t.value; saveRoom(UI.setupSel,r); return true; }
+  if(t.dataset.of){ const r=clone(S.rooms[UI.setupSel]); const o=r.openings[Number(t.dataset.oi)]; const f=t.dataset.of; o[f]=(f==='height'||f==='sill')?(t.value===''?'':Math.max(0,Number(t.value)||0)):(f==='offset'||f==='width')?Math.max(0,Number(t.value)||0):f==='leaves'?Number(t.value):t.value; saveRoom(UI.setupSel,r); return true; }
   if(t.id==='bkFile'){ const f=t.files[0]; if(!f) return true; f.text().then(txt=>{ let d; try{ d=JSON.parse(txt); }catch(_){ toast('That file is not valid JSON.'); return; }
       if(!d||d.app!=='house-hub'||typeof d.rooms!=='object'){ toast('That file is not a House hub backup.'); return; }
       const n=k=>Object.keys(d[k]||{}).length; UI.restore={name:f.name,data:d,when:d.exported?new Date(d.exported).toLocaleString('en-GB'):'unknown date',counts:`${n('rooms')} rooms, ${n('tasks')} tasks, ${n('points')} points, ${n('items')} items`,sure:false}; renderSetup(); }); t.value=''; return true; }
