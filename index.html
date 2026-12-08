@@ -719,7 +719,7 @@ document.addEventListener('wheel',e=>{ if(e.ctrlKey&&!e.target.closest(ZOOM_OK))
 document.addEventListener('keydown',e=>{ if((e.ctrlKey||e.metaKey)&&['+','=','-','0'].includes(e.key)) e.preventDefault(); });
 document.addEventListener('touchmove',e=>{ if(e.touches&&e.touches.length>1&&!e.target.closest(ZOOM_OK)) e.preventDefault(); },{passive:false});
 /* ---------- Constants ---------- */
-const APP_VERSION='2026-12-08.74';
+const APP_VERSION='2026-12-08.75';
 const SECTORS=[
   {key:'walls',label:'Plastering & wall works',color:'#a47a45'},
   {key:'electrical',label:'Electrical',color:'#d29500'},
@@ -1405,9 +1405,11 @@ function buildWalk(){
       for(const o of ops){ if(o.type==='window') continue; const L=Math.hypot(o.p1[0]-o.p0[0],o.p1[1]-o.p0[1]); const s=((x-o.p0[0])*(o.p1[0]-o.p0[0])+(z-o.p0[1])*(o.p1[1]-o.p0[1]))/(L*L); const dd=Math.abs((x-o.p0[0])*o.n[0]+(z-o.p0[1])*o.n[1]); if(s>.08&&s<.92&&dd<.75) return true; } return false; };
   const roomView=(id)=>{ const r=S.rooms[id]; if(!r) return; const P=roomPoly(r); const c=polyCentroid(P); let best=P[0], bd=-1; for(const v of P){ const d=Math.hypot(v[0]-c[0],v[1]-c[1]); if(d>bd){ bd=d; best=v; } }
     const st=stairSteps(r,H); const cands=[...P].sort((u,v)=>Math.hypot(v[0]-c[0],v[1]-c[1])-Math.hypot(u[0]-c[0],u[1]-c[1])); let px=c[0], pz=c[1], dx=0, dz=-1; for(const v of cands){ const ex=c[0]-v[0], ez=c[1]-v[1], L=Math.hypot(ex,ez)||1; const qx=v[0]+ex/L*.55, qz=v[1]+ez/L*.55; if(inside(qx,qz)&&!stepAt(st,qx,qz)){ px=qx; pz=qz; dx=ex; dz=ez; break; } } if(!dx&&!dz){ dx=c[0]-best[0]; dz=c[1]-best[1]; }
+    if(!inside(px,pz)||stepAt(st,px,pz)){ /* fall back: the free spot nearest the middle of the room */ let bd=1e9; const B=polyBox(P); for(let gx=B.x+.25;gx<B.x+B.w;gx+=.1) for(let gz=B.y+.25;gz<B.y+B.d;gz+=.1){ if(!inPoly(gx,gz,P)||!inside(gx,gz)||stepAt(st,gx,gz)) continue; const dd=Math.hypot(gx-c[0],gz-c[1]); if(dd<bd){ bd=dd; px=gx; pz=gz; } } }
     if(walk){ C.wx=px; C.wz=pz; C.ez=0; C.yaw=Math.atan2(-(dx),-(dz)); C.pitch=-.08; } else { C.tx=c[0]; C.tz=c[1]; C.ty=.6; C.r=Math.max(4,Math.hypot(r.w,r.d)*1.6); } C.lv=lv; C.mode=WK.mode; };
-  const reset=()=>{ const hr=host.getBoundingClientRect(); const asp=hr.width&&hr.height?hr.width/hr.height:1.5; if(walk){ const r=rs.find(r=>!r.outdoor)||rs[0]; if(r) roomView(r.id); else { C.wx=cx; C.wz=cz; C.yaw=0; C.pitch=0; } } else { C.th=Math.PI*.78; C.ph=Math.PI*.3; C.r=(span*1.75+H)*(asp<1.2?1.2/asp:1); C.tx=cx; C.ty=H*.3; C.tz=cz; } C.lv=lv; C.mode=WK.mode; };
+  const reset=()=>{ const hr=host.getBoundingClientRect(); const asp=hr.width&&hr.height?hr.width/hr.height:1.5; if(walk){ const ok=rs.filter(r=>!r.outdoor&&!isWell(r)&&!(r.stairs&&r.stairs.type&&r.stairs.type!=='none')&&!isStairRoom(r)).sort((a,b)=>roomArea(b)-roomArea(a)); const open=rs.filter(r=>!isWell(r)&&!(r.stairs&&r.stairs.type&&r.stairs.type!=='none')&&!isStairRoom(r)).sort((a,b)=>roomArea(b)-roomArea(a)); const r=ok[0]||open[0]||rs[0]; if(r) roomView(r.id); else { C.wx=cx; C.wz=cz; C.yaw=0; C.pitch=0; } } else { C.th=Math.PI*.78; C.ph=Math.PI*.3; C.r=(span*1.75+H)*(asp<1.2?1.2/asp:1); C.tx=cx; C.ty=H*.3; C.tz=cz; } C.lv=lv; C.mode=WK.mode; };
   if(C.lv!==lv||C.mode!==WK.mode||(walk&&C.wx==null)||(!walk&&C.r==null)) reset();
+  else if(walk&&!inside(C.wx,C.wz)&&!((C.ez||0)>.05)){ C.lv=null; reset(); } /* a saved spot that is now inside a wall or outside the plan */
   const place=()=>{ if(walk){ cam.position.set(C.wx,(C.ez||0)>.05?1.6+C.ez:Math.min(1.6+(C.ez||0),H-.25),C.wz); C.pitch=Math.max(-1.2,Math.min(1.2,C.pitch)); const d=new THREE.Vector3(-Math.sin(C.yaw)*Math.cos(C.pitch),Math.sin(C.pitch),-Math.cos(C.yaw)*Math.cos(C.pitch)); cam.lookAt(cam.position.clone().add(d)); }
     else { C.ph=Math.max(.08,Math.min(Math.PI/2-.04,C.ph)); C.r=Math.max(2,Math.min(span*6,C.r)); cam.position.set(C.tx+C.r*Math.sin(C.ph)*Math.sin(C.th),C.ty+C.r*Math.cos(C.ph),C.tz+C.r*Math.sin(C.ph)*Math.cos(C.th)); cam.lookAt(C.tx,C.ty,C.tz); } };
   let dirty=true; const draw=()=>{ dirty=true; };
