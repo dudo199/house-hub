@@ -695,7 +695,7 @@ document.addEventListener('wheel',e=>{ if(e.ctrlKey&&!e.target.closest(ZOOM_OK))
 document.addEventListener('keydown',e=>{ if((e.ctrlKey||e.metaKey)&&['+','=','-','0'].includes(e.key)) e.preventDefault(); });
 document.addEventListener('touchmove',e=>{ if(e.touches&&e.touches.length>1&&!e.target.closest(ZOOM_OK)) e.preventDefault(); },{passive:false});
 /* ---------- Constants ---------- */
-const APP_VERSION='2026-12-08.42';
+const APP_VERSION='2026-12-08.43';
 const SECTORS=[
   {key:'walls',label:'Plastering & wall works',color:'#a47a45'},
   {key:'electrical',label:'Electrical',color:'#d29500'},
@@ -2400,6 +2400,8 @@ async function fillFromLink(it,i,draw,ov,status){
 function openItem(id){
   const base=id?clone(S.items[id]):{name:'',category:'other',roomId:UI.view==='house'&&UI.room?UI.room:'',qty:1,status:'idea',estimate:'',notes:'',quotes:[],chosen:'',created:Date.now()};
   const it=base; const ov=document.createElement('div'); ov.className='overlay'; UI._lmsg='';
+  // older quotes: read the size from the product name or link, if it has one
+  for(const q of (it.quotes||[])) if(!q.size){ const p=q.url?parseLink(q.url):null; const v=parseSize(q.note)||(p&&parseSize(p.name)); if(v) q.size=sizeStr(v); }
   const qRow=(q,i,best)=>`<div class="quote${it.chosen===q.id?' chosen':''}"><input type="radio" name="chosen" value="${q.id}" ${it.chosen===q.id?'checked':''} aria-label="Choose this quote" title="Choose this quote">
     <input class="inp" data-q="${i}" data-qf="supplier" value="${esc(q.supplier)}" placeholder="Supplier / shop" aria-label="Supplier">
     <input class="inp" data-q="${i}" data-qf="price" type="number" step="0.01" min="0" value="${esc(q.price)}" placeholder="€ per unit" aria-label="Price per unit">
