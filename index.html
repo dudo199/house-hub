@@ -721,7 +721,7 @@ document.addEventListener('wheel',e=>{ if(e.ctrlKey&&!e.target.closest(ZOOM_OK))
 document.addEventListener('keydown',e=>{ if((e.ctrlKey||e.metaKey)&&['+','=','-','0'].includes(e.key)) e.preventDefault(); });
 document.addEventListener('touchmove',e=>{ if(e.touches&&e.touches.length>1&&!e.target.closest(ZOOM_OK)) e.preventDefault(); },{passive:false});
 /* ---------- Constants ---------- */
-const APP_VERSION='2026-12-14.86';
+const APP_VERSION='2026-12-14.87';
 const SECTORS=[
   {key:'walls',label:'Plastering & wall works',color:'#a47a45'},
   {key:'electrical',label:'Electrical',color:'#d29500'},
@@ -753,6 +753,7 @@ const PTYPES=[
   {key:'light',label:'Light point',sector:'lighting',g:'L'},
   {key:'fan',label:'Extractor fan',sector:'electrical',g:'EF'},
   {key:'alarm',label:'Smoke / heat / CO alarm',sector:'electrical',g:'SA'},
+  {key:'mixer',label:'Mixer (hot + cold pair)',sector:'plumbing',g:'H|C'},
   {key:'cold',label:'Cold water',sector:'plumbing',g:'C'},
   {key:'hot',label:'Hot water',sector:'plumbing',g:'H'},
   {key:'waste',label:'Waste / drain',sector:'plumbing',g:'W'},
@@ -767,6 +768,9 @@ const VARIANTS={
     {k:'ccu',l:'Cooker control unit 45 A + socket',g:'CCU',h:1100},{k:'cop',l:'Cooker outlet plate 45 A',g:'COP',h:600},{k:'dp20',l:'20 A double-pole switch with flex outlet',g:'20A',h:1100},
     {k:'dp45',l:'45 A double-pole switch (shower/cooker)',g:'45A',h:1800},{k:'shaver',l:'Shaver supply unit (BS EN 61558-2-5)',g:'SH',h:1500},{k:'wp',l:'Weatherproof socket IP66',g:'WP',h:600},
     {k:'ind16',l:'16 A industrial socket (BS EN 60309)',g:'16A',h:600},{k:'floor',l:'Floor socket box',g:'FL',h:0},{k:'rp5',l:'5 A round-pin socket (lamp circuit)',g:'5A',h:300}],
+  mixer:[{k:'basin',l:'Basin mixer – H + C (hot left, cold right)',g:'H|C',h:550},{k:'sink',l:'Kitchen sink mixer – H + C',g:'H|C',h:500},
+    {k:'bar',l:'Shower bar valve – H + C at 150 mm centres',g:'H|C',h:1050},{k:'conc',l:'Concealed thermostatic shower valve – H + C',g:'H|C',h:1050},
+    {k:'bath',l:'Bath mixer – H + C',g:'H|C',h:650},{k:'bidet',l:'Bidet mixer – H + C',g:'H|C',h:200},{k:'heater',l:'Water heater connection – C in, H out',g:'C→H',h:1800}],
   iso:[{k:'dpf',l:'Fused double-pole switch (switched fused spur, 13 A)',g:'DPF',h:1100},{k:'dpfn',l:'Fused double-pole switch with neon + flex outlet',g:'DPF',h:1100},
     {k:'dpu',l:'Unfused double-pole switch 20 A',g:'DP',h:1100},{k:'dpun',l:'Unfused double-pole switch 20 A with neon + flex outlet',g:'DPN',h:1100},
     {k:'dps',l:'Double-pole switch + 13 A socket',g:'DPS',h:1100},{k:'dp32',l:'Double-pole switch 32 A (hob / oven)',g:'32A',h:1100},
@@ -2262,7 +2266,7 @@ function build2D(){
 /* ----- Plans (rewritten) ----- */
 const PLAN_MODES=[['all','Overall'],['elec','Electrical'],['plumb','Plumbing'],['furn','Furniture']];
 function applyPlanMode(m){ UI.planMode=m; const L={all:{walls:false,electrical:true,plumbing:true,furniture:true},elec:{walls:false,electrical:true,plumbing:false,furniture:false},plumb:{walls:false,electrical:false,plumbing:true,furniture:false},furn:{walls:false,electrical:false,plumbing:false,furniture:true}}[m]; if(L) UI.planLayers={...UI.planLayers,...L};
-  const okTool={all:['select'],elec:['select','socket','switch','iso','data','ac','fan','alarm','cu','light'],plumb:['select','cold','hot','waste','gas'],furn:['select','furn']}[m]; if(okTool&&!okTool.includes(UI.tool)) UI.tool='select'; try{ localStorage.setItem('hh-planmode',m); }catch(_){} }
+  const okTool={all:['select'],elec:['select','socket','switch','iso','data','ac','fan','alarm','cu','light'],plumb:['select','mixer','cold','hot','waste','gas'],furn:['select','furn']}[m]; if(okTool&&!okTool.includes(UI.tool)) UI.tool='select'; try{ localStorage.setItem('hh-planmode',m); }catch(_){} }
 function renderPlans(){
   if(!UI.planMode){ let m='all'; try{ m=localStorage.getItem('hh-planmode')||'all'; }catch(_){} applyPlanMode(m); } const PM=UI.planMode;
   const lv=UI.planLevel; const rs=roomList().filter(r=>r.level===lv); const b=houseBounds(); const pad=1.4;
@@ -2283,7 +2287,7 @@ function renderPlans(){
      ${PM==='elec'&&circuitList().length?`<details class="afold pl-circ" data-fold="pl-circ" ${foldOpen('pl-circ',false)}><summary><h3>Circuits</h3><span class="muted" style="font-size:11.5px">${Object.keys(UI.hiddenCircs).length?'some hidden':'all shown'}</span></summary>${circuitFilterHTML(lv)}</details>`:''}
      ${PM==='furn'?shopPanelHTML():''}
      ${PM==='all'?'':`<details class="afold pl-tools" data-fold="pl-tools" ${foldOpen('pl-tools',true)}><summary><h3>${PM==='furn'?'Furniture library':'Add to plan'}</h3></summary>`}${PM==='all'?'<div hidden>':''}<div class="tools"><button type="button" data-tool="select" aria-pressed="${UI.tool==='select'}" class="wide"><span class="glyph" style="--c:var(--muted)">↖</span>Select / move</button>
-     ${[['Power & data',['socket','switch','iso','data','ac','fan','alarm','cu']],['Lighting',['light']],['Plumbing & gas',['cold','hot','waste','gas']]].filter(([h])=>PM==='elec'?h!=='Plumbing & gas':PM==='plumb'?h==='Plumbing & gas':false).map(([h,keys])=>`<div class="tool-h">${h}</div>`+PTYPES.filter(p=>keys.includes(p.key)&&(p.key!=='cu'||pointList().some(q=>q.type==='cu'))).map(p=>`<button type="button" data-tool="${p.key}" aria-pressed="${UI.tool===p.key}" title="${esc(p.label)}"><span class="glyph" style="--c:${SEC[p.sector].color}">${p.g}</span>${esc(p.label.replace(' / CO alarm','').replace('Smoke / heat','Alarm'))}</button>`).join('')).join('')}
+     ${[['Power & data',['socket','switch','iso','data','ac','fan','alarm','cu']],['Lighting',['light']],['Plumbing & gas',['mixer','cold','hot','waste','gas']]].filter(([h])=>PM==='elec'?h!=='Plumbing & gas':PM==='plumb'?h==='Plumbing & gas':false).map(([h,keys])=>`<div class="tool-h">${h}</div>`+PTYPES.filter(p=>keys.includes(p.key)&&(p.key!=='cu'||pointList().some(q=>q.type==='cu'))).map(p=>`<button type="button" data-tool="${p.key}" aria-pressed="${UI.tool===p.key}" title="${esc(p.label)}"><span class="glyph" style="--c:${SEC[p.sector].color}">${p.g}</span>${esc(p.label.replace(' / CO alarm','').replace('Smoke / heat','Alarm'))}</button>`).join('')).join('')}
      ${PM==='furn'?`<div class="tool-h">Furniture & fittings</div><button type="button" class="wide" data-tool="furn" aria-pressed="${UI.tool==='furn'}"><span class="glyph" style="--c:#b07a3c">▭</span>Furniture library…</button>`:''}</div>
      ${UI.tool==='furn'&&PM==='furn'?furnLibrary():''}${PM==='all'?'</div>':'</details>'}
      ${PM!=='all'?'':''}<details class="afold pl-export" data-fold="pl-export" ${foldOpen('pl-export',false)} ${PM==='all'?'':'hidden'}><summary><h3>Export PDF</h3></summary><div class="export">
